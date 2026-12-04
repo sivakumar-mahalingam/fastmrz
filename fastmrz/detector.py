@@ -339,10 +339,14 @@ def warp_line(gray, quad, out_w=768, out_h=32, flip=False):
     return cv2.warpPerspective(gray, M, (out_w, out_h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
 
 
-# OCR-B glyphs fill about 70% of their 2.54 mm cell, so the ink of n characters
-# spans about n - 0.3 cells (left edge of the first glyph to right edge of the last).
+# Assumption: OCR-B glyphs fill about 70% of their 2.54 mm cell, so the ink of n
+# characters spans about n - 0.3 cells (left edge of the first glyph to right edge
+# of the last). Not validated against measured ground truth.
 _INK_CELLS = 0.3
-_MEASURE_PX = 24    # strip resolution used for measuring, in pixels per character
+_MEASURE_PX = 24        # strip resolution used for measuring, in pixels per character
+_MIN_CONTRAST = 32      # grey levels between paper and ink; below that the strip is blank
+_MAX_INK = 0.6          # share of inked pixels in the middle band (MRZ lines: 0.2-0.4); above that it is not text
+_MIN_TEXT_H = 0.25      # minimum text height, as a share of the padded quad height
 
 
 def measure_line(gray, quad, n_chars, flip=False):
@@ -364,10 +368,16 @@ def measure_line(gray, quad, n_chars, flip=False):
     out_h = max(8, int(round(out_w * qh / qw)))
     strip = warp_line(gray, src, out_w, out_h)
     strip = cv2.GaussianBlur(strip, (3, 3), 0)
+    lo, hi = np.percentile(strip, (2, 98))
+    if hi - lo < _MIN_CONTRAST:
+        return None, None    # uniform strip (blank, black, out of the image): nothing to measure
     _, bw = cv2.threshold(strip, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
     bw = bw > 0
+    band = bw[out_h // 4: 3 * out_h // 4]
+    if band.mean() > _MAX_INK:
+        return None, None    # mostly dark: a shadow or an edge, not a line of characters
     # columns with ink in the middle half of the strip (keeps neighbour lines out)
-    cols = np.flatnonzero(bw[out_h // 4: 3 * out_h // 4].any(axis=0))
+    cols = np.flatnonzero(band.any(axis=0))
     if cols.size < 2:
         return None, None
     runs = np.split(cols, np.flatnonzero(np.diff(cols) > 1) + 1)
@@ -387,14 +397,18 @@ def measure_line(gray, quad, n_chars, flip=False):
     # rows with ink within the text columns: the run around the strip centre
     rows = bw[:, x0:x1].mean(axis=1) > 0.02
     mid = out_h // 2
-    if not rows[mid - 1:mid + 2].any():
+    near = [y for y in range(max(0, mid - 2), min(out_h, mid + 3)) if rows[y]]
+    if not near:
         return None, None
-    y0 = mid
+    # grow from the occupied row closest to the centre: [y0, y1) is the text run
+    y0 = min(near, key=lambda y: abs(y - mid))
+    y1 = y0 + 1
     while y0 > 0 and rows[y0 - 1]:
         y0 -= 1
-    y1 = mid
     while y1 < out_h and rows[y1]:
         y1 += 1
+    if y1 - y0 < max(3, _MIN_TEXT_H * out_h):
+        return None, None    # a rule or a speck, not glyphs
     M = cv2.getPerspectiveTransform(np.float32([[0, 0], [out_w, 0], [out_w, out_h], [0, out_h]]), src)
     box = np.float32([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
     tight = cv2.perspectiveTransform(box[None], M)[0]

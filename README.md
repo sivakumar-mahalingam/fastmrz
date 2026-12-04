@@ -151,7 +151,7 @@ strip = fast_mrz.get_mrz_image("data/td3.jpg")
 # Where the MRZ is: one quad per line, character pitch, confidence
 reading = fast_mrz.read("data/td3.jpg")   # MRZReading, or None if no MRZ
 reading.quads          # padded line boxes (TL, TR, BR, BL), source pixels
-reading.char_pitch_px  # pixels per character; the MRZ is printed at 2.54 mm per character
+reading.char_pitch_px  # estimated pixels per character (None if unmeasured); MRZ pitch is 2.54 mm
 ```
 
 ### Handling results

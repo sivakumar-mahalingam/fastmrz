@@ -11,9 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - `FastMRZ.read()` returns a frozen `MRZReading` with the MRZ lines and their position in the image: one quad per
-  line in text orientation (also for upside-down documents), tight quads around the characters, the character pitch
-  in pixels, overall and per-line recogniser confidence, and for PDF input the page index and rendered image size.
-  `to_dict()` gives a JSON-serialisable form (#47)
+  line in text orientation (also for upside-down documents), tight quads around the characters (`None` for a line
+  that cannot be measured), an estimate of the character pitch in pixels, overall and per-line recogniser
+  confidence, and for PDF input the page index and rendered image size. `to_dict()` gives a JSON-serialisable
+  form (#47)
 
 ### Changed
 

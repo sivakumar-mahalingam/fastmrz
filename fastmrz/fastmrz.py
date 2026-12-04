@@ -53,14 +53,15 @@ class MRZReading:
             line height of margin left and right, about 1.55 x the glyph height
             tall, and all lines share the same horizontal extent. Good for
             cropping or masking the whole line; not a tight text bound.
-        text_quads: One quad per line around the printed characters only (same
-            order and corner convention). Falls back to the padded quad for a
-            line whose ink cannot be measured.
-        char_pitch_px: Distance between consecutive characters, in pixels,
-            averaged over the lines (``None`` if no line could be measured).
-            ICAO 9303 prints the MRZ at 2.54 mm per character, so this is the
-            scale reference: ``char_pitch_px / 2.54`` pixels per millimetre,
-            within about 1% at the resolutions of the sample images.
+        text_quads: One entry per line (same order and corner convention): the
+            quad around the printed characters only, or ``None`` for a line whose
+            ink could not be measured. ``quads`` is always available for masking.
+        char_pitch_px: Estimated distance between consecutive characters, in
+            pixels, averaged over the measured lines; ``None`` if no line could be
+            measured. ICAO 9303 prints the MRZ at 2.54 mm per character, so
+            ``char_pitch_px / 2.54`` estimates the pixels per millimetre near the
+            MRZ. It is consistent across rotation and resizing but has not been
+            validated against independently measured ground truth.
         confidence: Recogniser confidence, 0 to 1: the mean of ``line_confidences``.
         line_confidences: Mean character confidence of each line.
         image_size: ``(width, height)`` of the image the coordinates refer to.
@@ -70,7 +71,7 @@ class MRZReading:
     mrz_type: str
     lines: Tuple[str, ...]
     quads: Tuple[Quad, ...]
-    text_quads: Tuple[Quad, ...]
+    text_quads: Tuple[Optional[Quad], ...]
     char_pitch_px: Optional[float]
     confidence: float
     line_confidences: Tuple[float, ...]
@@ -83,9 +84,13 @@ class MRZReading:
         return "\n".join(self.lines)
 
     def to_dict(self) -> Dict[str, Any]:
-        """Return the reading as JSON-serialisable built-in types (tuples become lists)."""
+        """Return the reading as JSON-serialisable built-in types.
+
+        Tuples become lists; an unmeasured ``text_quads`` entry becomes ``None``
+        (JSON ``null``).
+        """
         def quads(qs):
-            return [[[x, y] for x, y in q] for q in qs]
+            return [None if q is None else [[x, y] for x, y in q] for q in qs]
         return {
             "mrz_type": self.mrz_type,
             "lines": list(self.lines),
@@ -352,7 +357,7 @@ class FastMRZ:
             if reading.flip:
                 q = q[[2, 3, 0, 1]]    # corners in text orientation
             quads.append(_as_quad(q))
-            text_quads.append(_as_quad(q if tight is None else tight))
+            text_quads.append(None if tight is None else _as_quad(tight))
             if pitch is not None:
                 pitches.append(pitch)
         h, w = gray.shape[:2]

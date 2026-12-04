@@ -3,6 +3,7 @@ import dataclasses
 import json
 import unittest
 import warnings
+from unittest import mock
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -11,7 +12,8 @@ import numpy as np
 
 from fastmrz import FastMRZ, MRZReading
 from fastmrz import parser
-from fastmrz.detector import warp_line
+from fastmrz import detector
+from fastmrz.detector import measure_line, warp_line
 from fastmrz.recognizer import LINE_H, LINE_W
 
 DATA_DIR = Path(__file__).parent.parent / "data"
@@ -260,7 +262,9 @@ class TestRead(unittest.TestCase):
         for name in ["td3.jpg", "td1.jpg", "passport_uk.jpg"]:
             with self.subTest(name=name):
                 res = fast_mrz.read(DATA_DIR / name)
+                self.assertIsNotNone(res.char_pitch_px)
                 for quad, tight, line in zip(res.quads, res.text_quads, res.lines):
+                    self.assertIsNotNone(tight)
                     poly = np.float32(quad)
                     for p in tight:
                         self.assertGreaterEqual(cv2.pointPolygonTest(poly, (float(p[0]), float(p[1])), True), -1.0)
@@ -296,6 +300,103 @@ class TestRead(unittest.TestCase):
         for quad in res.quads:
             for x, y in quad:
                 self.assertTrue(0 <= x <= w and 0 <= y <= h)
+
+    def test_partial_measurement_failure(self):
+        real = detector.measure_line
+        calls = []
+
+        def first_line_fails(gray, quad, n_chars, flip=False):
+            calls.append(n_chars)
+            return (None, None) if len(calls) == 1 else real(gray, quad, n_chars, flip=flip)
+
+        expected = fast_mrz.read(DATA_DIR / "td1.jpg")
+        with mock.patch("fastmrz.fastmrz.measure_line", side_effect=first_line_fails):
+            res = fast_mrz.read(DATA_DIR / "td1.jpg")
+        self.assertIsNone(res.text_quads[0])
+        self.assertEqual(res.text_quads[1:], expected.text_quads[1:])
+        self.assertEqual(res.quads, expected.quads)    # padded quads are always there
+        self.assertIsNotNone(res.char_pitch_px)        # from the lines that were measured
+        self.assertAlmostEqual(res.char_pitch_px / expected.char_pitch_px, 1.0, delta=0.01)
+        data = json.loads(json.dumps(res.to_dict()))
+        self.assertIsNone(data["text_quads"][0])
+        self.assertIsNotNone(data["text_quads"][1])
+
+    def test_total_measurement_failure(self):
+        with mock.patch("fastmrz.fastmrz.measure_line", return_value=(None, None)):
+            res = fast_mrz.read(DATA_DIR / "td3.jpg")
+        self.assertEqual(res.text, TD3)
+        self.assertEqual(res.text_quads, (None, None))
+        self.assertIsNone(res.char_pitch_px)
+        self.assertEqual(len(res.quads), 2)
+        data = json.loads(json.dumps(res.to_dict()))
+        self.assertEqual(data["text_quads"], [None, None])
+        self.assertIsNone(data["char_pitch_px"])
+
+    def test_mask_and_reread(self):
+        # an upright TD3 and an upside-down TD1 side by side on one page
+        td3 = cv2.imread(str(DATA_DIR / "td3.jpg"))
+        td1 = cv2.rotate(cv2.imread(str(DATA_DIR / "td1.jpg")), cv2.ROTATE_180)
+        h = max(td3.shape[0], td1.shape[0])
+        page = np.full((h, td3.shape[1] + td1.shape[1] + 40, 3), 255, np.uint8)
+        page[:td3.shape[0], :td3.shape[1]] = td3
+        page[:td1.shape[0], td3.shape[1] + 40:] = td1
+        found = []
+        for _ in range(4):    # bounded: a regression must not loop forever
+            res = fast_mrz.read(page, input_type="numpy")
+            if res is None:
+                break
+            found.append(res.text)
+            for quad in res.quads:
+                cv2.fillPoly(page, [np.int32(np.round(quad))], (255, 255, 255))
+        self.assertCountEqual(found, [TD3, TD1])    # each exactly once, in either order
+        self.assertIsNone(fast_mrz.read(page, input_type="numpy"))
+
+
+class TestMeasureLine(unittest.TestCase):
+    N = 10
+    W = int(24 * N * 1.15)
+    H = 40
+
+    def setUp(self):
+        self.quad = np.float32([[0, 0], [self.W, 0], [self.W, self.H], [0, self.H]])
+
+    def glyphs(self, top, bottom):
+        image = np.full((self.H, self.W), 255, np.uint8)
+        for x in range(8, self.W - 20, 24):
+            image[top:bottom, x:x + 9] = 0    # glyph-like ink share (sample MRZ lines: 19-40%)
+        return image
+
+    def test_ink_below_centre(self):
+        # regression: ink starting one row below the strip centre gave a zero-height quad
+        tight, pitch = measure_line(self.glyphs(self.H // 2 + 1, self.H - 6), self.quad, self.N)
+        self.assertIsNotNone(tight)
+        self.assertIsNotNone(pitch)
+        height = float(np.linalg.norm(tight[3] - tight[0]))
+        self.assertGreaterEqual(height, 0.25 * self.H)
+        self.assertAlmostEqual(float(tight[0][1]), self.H // 2 + 1, delta=1.5)
+        self.assertAlmostEqual(float(tight[3][1]), self.H - 6, delta=1.5)
+
+    def test_centred_glyphs(self):
+        tight, pitch = measure_line(self.glyphs(8, 32), self.quad, self.N)
+        self.assertIsNotNone(tight)
+        self.assertGreater(float(np.linalg.norm(tight[3] - tight[0])), 20)
+
+    def test_uniform_strips_rejected(self):
+        for value in (0, 128, 255):
+            with self.subTest(value=value):
+                strip = np.full((self.H, self.W), value, np.uint8)
+                self.assertEqual(measure_line(strip, self.quad, self.N), (None, None))
+
+    def test_mostly_dark_strip_rejected(self):
+        strip = np.zeros((self.H, self.W), np.uint8)
+        strip[:, ::24] = 255    # a few light columns: contrast, but no text
+        self.assertEqual(measure_line(strip, self.quad, self.N), (None, None))
+
+    def test_thin_rule_rejected(self):
+        # a one-pixel horizontal line has width but not the height of glyphs
+        strip = np.full((self.H, self.W), 255, np.uint8)
+        strip[self.H // 2, 8:self.W - 8] = 0
+        self.assertEqual(measure_line(strip, self.quad, self.N), (None, None))
 
 
 class TestDeprecation(unittest.TestCase):

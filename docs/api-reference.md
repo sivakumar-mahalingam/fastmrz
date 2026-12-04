@@ -189,14 +189,14 @@ A `MRZReading`, or `None` when no MRZ is found:
 | `mrz_type` | `str` | `"TD1"`, `"TD2"`, `"TD3"`, `"MRVA"` or `"MRVB"` |
 | `lines` | `Tuple[str, ...]` | The MRZ lines, top line first (`text` joins them with `"\n"`) |
 | `quads` | `Tuple[Quad, ...]` | One quad per line, top line first, corners `(TL, TR, BR, BL)` as `(x, y)` floats. Padded detector boxes, see below |
-| `text_quads` | `Tuple[Quad, ...]` | One quad per line around the printed characters only |
-| `char_pitch_px` | `Optional[float]` | Distance between consecutive characters in pixels, averaged over the lines |
+| `text_quads` | `Tuple[Optional[Quad], ...]` | One entry per line: the quad around the printed characters only, or `None` when that line could not be measured |
+| `char_pitch_px` | `Optional[float]` | Estimated distance between consecutive characters in pixels, averaged over the measured lines; `None` when no line could be measured |
 | `confidence` | `float` | Recogniser confidence, 0 to 1 (mean of `line_confidences`) |
 | `line_confidences` | `Tuple[float, ...]` | Mean character confidence of each line |
 | `image_size` | `Tuple[int, int]` | `(width, height)` of the image the coordinates refer to |
 | `page` | `Optional[int]` | Zero-based page index for PDF input, `None` otherwise |
 
-`to_dict()` returns the same data as JSON-serialisable built-in types.
+`to_dict()` returns the same data as JSON-serialisable built-in types (an unmeasured `text_quads` entry is `null`).
 
 **Coordinates.** All points are in pixels of the image the MRZ was found in. For PDF input that is the page rendered
 at 200 dpi: use `page` and `image_size` to map back to the PDF (`x_pt = x * page_width_pt / image_size[0]`).
@@ -207,9 +207,11 @@ upright rectangle gives readable text whatever the rotation of the document.
 
 **Padding.** `quads` are the detector boxes. They are wider and taller than the text on purpose: about 0.9 x the
 line height of margin left and right, about 1.55 x the glyph height, and every line shares the same horizontal
-extent. Use them to crop or mask a whole line. For measurements use `text_quads` or `char_pitch_px`: the MRZ is
-printed at 2.54 mm per character (ICAO 9303), so `char_pitch_px / 2.54` is the image resolution in pixels per
-millimetre near the MRZ.
+extent. Use them to crop or mask a whole line; they are always present. For measurements use `text_quads` or
+`char_pitch_px`, and check them for `None`: the ink of a line can fail to measure (glare, a shadow, a damaged
+print). The MRZ is printed at 2.54 mm per character (ICAO 9303), so `char_pitch_px / 2.54` estimates the image
+resolution in pixels per millimetre near the MRZ. The estimate is consistent across rotation and resizing of the
+sample images; it has not been validated against independently measured ground truth.
 
 **Several documents per image.** `read` returns the best MRZ only. To find more, mask `quads` and call `read` again.
 
@@ -226,7 +228,8 @@ import numpy as np
 reading = fast_mrz.read("passport.jpg")
 if reading is not None:
     print(reading.mrz_type, reading.confidence)
-    px_per_mm = reading.char_pitch_px / 2.54
+    if reading.char_pitch_px is not None:
+        px_per_mm = reading.char_pitch_px / 2.54   # estimate
 
     # mask the MRZ before sending the image elsewhere
     image = cv2.imread("passport.jpg")
