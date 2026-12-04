@@ -5,7 +5,7 @@ Complete documentation for the FastMRZ Python API.
 Type hints are included (`py.typed`), so editors and type checkers see the types below. The package exports:
 
 ```python
-from fastmrz import FastMRZ, InputData, InputType, MRZDetails
+from fastmrz import FastMRZ, InputData, InputType, MRZDetails, MRZReading
 ```
 
 | Name | Definition |
@@ -14,6 +14,7 @@ from fastmrz import FastMRZ, InputData, InputType, MRZDetails
 | `InputType` | `Literal["imagepath", "numpy", "base64", "bytes", "pdf", "text"]` |
 | `InputData` | `Union[str, os.PathLike[str], bytes, bytearray, numpy.ndarray]` |
 | `MRZDetails` | `Dict[str, str]`, the parsed result |
+| `MRZReading` | Frozen dataclass returned by `read`: the MRZ lines with their position in the image |
 
 ---
 
@@ -163,6 +164,78 @@ Expect about 1.5x the throughput of a plain loop on a 4-core CPU; OpenCV already
 
 ---
 
+### `read`
+
+```python
+read(
+    input_data: InputData,
+    input_type: InputType = "imagepath",
+) -> Optional[MRZReading]
+```
+
+Locate and read the MRZ of one document, with its position in the image. `get_details` and `get_mrz_image` use the
+same search, so all three agree on which MRZ they found.
+
+**Parameters:**
+
+As for `get_details`; `"text"` is not supported (there is no image to locate the MRZ in).
+
+**Returns:**
+
+A `MRZReading`, or `None` when no MRZ is found:
+
+| Attribute | Type | Description |
+|---|---|---|
+| `mrz_type` | `str` | `"TD1"`, `"TD2"`, `"TD3"`, `"MRVA"` or `"MRVB"` |
+| `lines` | `Tuple[str, ...]` | The MRZ lines, top line first (`text` joins them with `"\n"`) |
+| `quads` | `Tuple[Quad, ...]` | One quad per line, top line first, corners `(TL, TR, BR, BL)` as `(x, y)` floats. Padded detector boxes, see below |
+| `text_quads` | `Tuple[Quad, ...]` | One quad per line around the printed characters only |
+| `char_pitch_px` | `Optional[float]` | Distance between consecutive characters in pixels, averaged over the lines |
+| `confidence` | `float` | Recogniser confidence, 0 to 1 (mean of `line_confidences`) |
+| `line_confidences` | `Tuple[float, ...]` | Mean character confidence of each line |
+| `image_size` | `Tuple[int, int]` | `(width, height)` of the image the coordinates refer to |
+| `page` | `Optional[int]` | Zero-based page index for PDF input, `None` otherwise |
+
+`to_dict()` returns the same data as JSON-serialisable built-in types.
+
+**Coordinates.** All points are in pixels of the image the MRZ was found in. For PDF input that is the page rendered
+at 200 dpi: use `page` and `image_size` to map back to the PDF (`x_pt = x * page_width_pt / image_size[0]`).
+
+**Orientation.** Corners and line order follow the text, not the image. For an upside-down document the first quad
+is the lowest line in the image and its `TL` corner is at the bottom right. A plain perspective warp of a quad to an
+upright rectangle gives readable text whatever the rotation of the document.
+
+**Padding.** `quads` are the detector boxes. They are wider and taller than the text on purpose: about 0.9 x the
+line height of margin left and right, about 1.55 x the glyph height, and every line shares the same horizontal
+extent. Use them to crop or mask a whole line. For measurements use `text_quads` or `char_pitch_px`: the MRZ is
+printed at 2.54 mm per character (ICAO 9303), so `char_pitch_px / 2.54` is the image resolution in pixels per
+millimetre near the MRZ.
+
+**Several documents per image.** `read` returns the best MRZ only. To find more, mask `quads` and call `read` again.
+
+**Raises:**
+
+- `ValueError`: the input cannot be read, or `input_type` is `"text"`.
+
+**Example:**
+
+```python
+import cv2
+import numpy as np
+
+reading = fast_mrz.read("passport.jpg")
+if reading is not None:
+    print(reading.mrz_type, reading.confidence)
+    px_per_mm = reading.char_pitch_px / 2.54
+
+    # mask the MRZ before sending the image elsewhere
+    image = cv2.imread("passport.jpg")
+    for quad in reading.quads:
+        cv2.fillPoly(image, [np.int32(np.round(quad))], (255, 255, 255))
+```
+
+---
+
 ### `get_mrz_image`
 
 ```python
@@ -184,7 +257,7 @@ A greyscale `uint8` array: the rectified MRZ lines stacked top to bottom, each 3
 
 **Raises:**
 
-- `ValueError`: the input cannot be read.
+- `ValueError`: the input cannot be read, or `input_type` is `"text"`.
 
 **Example:**
 

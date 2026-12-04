@@ -10,7 +10,7 @@ import math
 import cv2
 import numpy as np
 
-__all__ = ["find_candidates", "refine_candidate", "warp_line"]
+__all__ = ["find_candidates", "refine_candidate", "warp_line", "measure_line"]
 
 
 def _resize(gray, long_side):
@@ -337,3 +337,66 @@ def warp_line(gray, quad, out_w=768, out_h=32, flip=False):
         big = cv2.warpPerspective(gray, S @ M, (out_w * k, out_h * k), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
         return cv2.resize(big, (out_w, out_h), interpolation=cv2.INTER_AREA)
     return cv2.warpPerspective(gray, M, (out_w, out_h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+
+
+# OCR-B glyphs fill about 70% of their 2.54 mm cell, so the ink of n characters
+# spans about n - 0.3 cells (left edge of the first glyph to right edge of the last).
+_INK_CELLS = 0.3
+_MEASURE_PX = 24    # strip resolution used for measuring, in pixels per character
+
+
+def measure_line(gray, quad, n_chars, flip=False):
+    """Measure the printed text inside a (padded) line quad.
+
+    Returns ``(tight_quad, pitch)``: the quad around the ink, as a 4x2 float32
+    array in text order (TL, TR, BR, BL, in coordinates of ``gray``), and the
+    character pitch in source pixels. ``(None, None)`` when no text is found.
+    """
+    src = np.float32(quad)
+    if flip:
+        src = src[[2, 3, 0, 1]]
+    qw = float(np.linalg.norm(src[1] - src[0]))
+    qh = float(np.linalg.norm(src[3] - src[0]))
+    if n_chars < 2 or qw < 1 or qh < 1:
+        return None, None
+    # measure at a fixed resolution per character, whatever the image resolution
+    out_w = int(_MEASURE_PX * n_chars * 1.15)
+    out_h = max(8, int(round(out_w * qh / qw)))
+    strip = warp_line(gray, src, out_w, out_h)
+    strip = cv2.GaussianBlur(strip, (3, 3), 0)
+    _, bw = cv2.threshold(strip, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    bw = bw > 0
+    # columns with ink in the middle half of the strip (keeps neighbour lines out)
+    cols = np.flatnonzero(bw[out_h // 4: 3 * out_h // 4].any(axis=0))
+    if cols.size < 2:
+        return None, None
+    runs = np.split(cols, np.flatnonzero(np.diff(cols) > 1) + 1)
+    # drop specks at either end that are separated from the text by a gap wider
+    # than one character (card edge, guilloche, a neighbouring field)
+    while len(runs) > 1:
+        pitch = (runs[-1][-1] + 1 - runs[0][0]) / (n_chars - _INK_CELLS)
+        if runs[1][0] - runs[0][-1] > pitch and len(runs[0]) < pitch:
+            runs.pop(0)
+        elif runs[-1][0] - runs[-2][-1] > pitch and len(runs[-1]) < pitch:
+            runs.pop()
+        else:
+            break
+    x0, x1 = int(runs[0][0]), int(runs[-1][-1]) + 1
+    if x1 - x0 < 0.5 * _MEASURE_PX * n_chars:
+        return None, None    # far less ink than characters: not a usable measurement
+    # rows with ink within the text columns: the run around the strip centre
+    rows = bw[:, x0:x1].mean(axis=1) > 0.02
+    mid = out_h // 2
+    if not rows[mid - 1:mid + 2].any():
+        return None, None
+    y0 = mid
+    while y0 > 0 and rows[y0 - 1]:
+        y0 -= 1
+    y1 = mid
+    while y1 < out_h and rows[y1]:
+        y1 += 1
+    M = cv2.getPerspectiveTransform(np.float32([[0, 0], [out_w, 0], [out_w, out_h], [0, out_h]]), src)
+    box = np.float32([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
+    tight = cv2.perspectiveTransform(box[None], M)[0]
+    width = 0.5 * float(np.linalg.norm(tight[1] - tight[0]) + np.linalg.norm(tight[2] - tight[3]))
+    return tight, width / (n_chars - _INK_CELLS)

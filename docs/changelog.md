@@ -8,6 +8,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `FastMRZ.read()` returns a frozen `MRZReading` with the MRZ lines and their position in the image: one quad per
+  line in text orientation (also for upside-down documents), tight quads around the characters, the character pitch
+  in pixels, overall and per-line recogniser confidence, and for PDF input the page index and rendered image size.
+  `to_dict()` gives a JSON-serialisable form (#47)
+
+### Changed
+
+- `get_details` and `get_mrz_image` share the MRZ search with `read`. `get_mrz_image(..., input_type="text")` now
+  raises a `ValueError` that says text input is not supported, instead of "Unsupported input_type"
+
 ### Planned
 
 - Image enhancement model parameter
