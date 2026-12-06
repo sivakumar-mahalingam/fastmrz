@@ -1,7 +1,7 @@
 site_name: FastMRZ Documentation
 site_description: Documentation for FastMRZ - Extract Machine Readable Zone data from passport and document images
 site_author: Sivakumar Mahalingam
-site_url: https://sivakumar-mahalingam.github.io/fastmrz/
+site_url: !ENV [READTHEDOCS_CANONICAL_URL, "https://fastmrz.readthedocs.io/en/latest/"]
 
 repo_name: sivakumar-mahalingam/fastmrz
 repo_url: https://github.com/sivakumar-mahalingam/fastmrz
@@ -38,7 +38,6 @@ theme:
     repo: fontawesome/brands/github
   logo:
     icon: material/book-open-page-variant
-  favicon: assets/favicon.png
 
 markdown_extensions:
   - pymdownx.highlight:
