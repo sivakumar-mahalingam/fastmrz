@@ -36,6 +36,7 @@ theme:
     - content.tabs.link
   icon:
     repo: fontawesome/brands/github
+  favicon: assets/favicon.png
   logo:
     icon: material/book-open-page-variant
 
