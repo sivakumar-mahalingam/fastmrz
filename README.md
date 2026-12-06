@@ -147,6 +147,11 @@ fast_mrz.validate_mrz(text)   # {"is_valid": True, "status_message": "The given 
 
 # Rectified MRZ crop, e.g. for display or auditing
 strip = fast_mrz.get_mrz_image("data/td3.jpg")
+
+# Where the MRZ is: one quad per line, character pitch, confidence
+reading = fast_mrz.read("data/td3.jpg")   # MRZReading, or None if no MRZ
+reading.quads          # padded line boxes (TL, TR, BR, BL), source pixels
+reading.char_pitch_px  # estimated pixels per character (None if unmeasured); MRZ pitch is 2.54 mm
 ```
 
 ### Handling results
@@ -179,6 +184,7 @@ Inputs that cannot be read at all (missing file, undecodable image, invalid Base
 |---|---|---|
 | `get_details(input_data, input_type="imagepath", ignore_parse=False, include_checkdigit=True)` | `dict[str, str]`; with `ignore_parse=True` the MRZ text (`""` if none found) | `ValueError` if the input can't be read |
 | `get_details_batch(inputs, input_type="imagepath", ignore_parse=False, include_checkdigit=True, workers=None)` | `list` of `get_details` results, in input order | Never per input: unreadable inputs become `FAILURE` entries |
+| `read(input_data, input_type="imagepath")` | `MRZReading` (lines, per-line quads, character pitch, confidence, page) or `None` | `ValueError` if the input can't be read or `input_type="text"` |
 | `get_mrz_image(input_data, input_type="imagepath")` | `numpy.ndarray` (grey `uint8`, 32 x 640 per MRZ line) or `None` | `ValueError` if the input can't be read |
 | `validate_mrz(mrz_text)` | `{"is_valid": bool, "status_message": str}` | - |
 

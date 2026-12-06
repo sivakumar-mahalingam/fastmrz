@@ -5,16 +5,17 @@ import base64
 import os
 import warnings
 from concurrent.futures import ThreadPoolExecutor
-from typing import Dict, Iterable, List, Literal, Optional, Union, overload
+from dataclasses import dataclass
+from typing import Any, Dict, Iterable, List, Literal, Optional, Tuple, Union, overload
 
 import cv2
 import numpy as np
 
 from . import parser
-from .detector import find_candidates, refine_candidate, warp_line
+from .detector import find_candidates, measure_line, refine_candidate, warp_line
 from .recognizer import LINE_H, LINE_W, Recognizer
 
-__all__ = ["FastMRZ", "InputData", "InputType", "MRZDetails"]
+__all__ = ["FastMRZ", "InputData", "InputType", "MRZDetails", "MRZReading"]
 
 #: Accepted ``input_type`` values.
 InputType = Literal["imagepath", "numpy", "base64", "bytes", "pdf", "text"]
@@ -23,17 +24,102 @@ InputData = Union[str, "os.PathLike[str]", bytes, bytearray, np.ndarray]
 #: Parsed result: every value is a string (dates are ``YYYY-MM-DD``).
 MRZDetails = Dict[str, str]
 
+#: A point ``(x, y)`` in image pixels.
+Point = Tuple[float, float]
+#: Four corners: top-left, top-right, bottom-right, bottom-left, in text orientation.
+Quad = Tuple[Point, Point, Point, Point]
+
 _NO_MRZ = {"status": "FAILURE", "status_message": "No MRZ detected"}
 _MAX_EDITS = 6
+_PDF_DPI = 200
+
+
+@dataclass(frozen=True)
+class MRZReading:
+    """Where the MRZ is and what it says, as returned by :meth:`FastMRZ.read`.
+
+    All coordinates are pixels of the image the MRZ was found in: the input
+    image itself, or for PDF input the page rendered at 200 dpi (see ``page``
+    and ``image_size``). Corners are given in text orientation, so for an
+    upside-down document the top-left corner of a line is near the bottom right
+    of the image.
+
+    Attributes:
+        mrz_type: ``"TD1"``, ``"TD2"``, ``"TD3"``, ``"MRVA"`` or ``"MRVB"``.
+        lines: The MRZ lines, top line first, as returned by ``get_details``
+            with ``ignore_parse=True``.
+        quads: One quad per line, top line first, each ``(TL, TR, BR, BL)``.
+            These are the detector boxes, padded on purpose: about 0.9 x the
+            line height of margin left and right, about 1.55 x the glyph height
+            tall, and all lines share the same horizontal extent. Good for
+            cropping or masking the whole line; not a tight text bound.
+        text_quads: One entry per line (same order and corner convention): the
+            quad around the printed characters only, or ``None`` for a line whose
+            ink could not be measured. ``quads`` is always available for masking.
+        char_pitch_px: Estimated distance between consecutive characters, in
+            pixels, averaged over the measured lines; ``None`` if no line could be
+            measured. ICAO 9303 prints the MRZ at 2.54 mm per character, so
+            ``char_pitch_px / 2.54`` estimates the pixels per millimetre near the
+            MRZ. It is consistent across rotation and resizing but has not been
+            validated against independently measured ground truth.
+        confidence: Recogniser confidence, 0 to 1: the mean of ``line_confidences``.
+        line_confidences: Mean character confidence of each line.
+        image_size: ``(width, height)`` of the image the coordinates refer to.
+        page: Zero-based page index for PDF input, ``None`` otherwise.
+    """
+
+    mrz_type: str
+    lines: Tuple[str, ...]
+    quads: Tuple[Quad, ...]
+    text_quads: Tuple[Optional[Quad], ...]
+    char_pitch_px: Optional[float]
+    confidence: float
+    line_confidences: Tuple[float, ...]
+    image_size: Tuple[int, int]
+    page: Optional[int] = None
+
+    @property
+    def text(self) -> str:
+        """The MRZ lines joined by newlines."""
+        return "\n".join(self.lines)
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Return the reading as JSON-serialisable built-in types.
+
+        Tuples become lists; an unmeasured ``text_quads`` entry becomes ``None``
+        (JSON ``null``).
+        """
+        def quads(qs):
+            return [None if q is None else [[x, y] for x, y in q] for q in qs]
+        return {
+            "mrz_type": self.mrz_type,
+            "lines": list(self.lines),
+            "quads": quads(self.quads),
+            "text_quads": quads(self.text_quads),
+            "char_pitch_px": self.char_pitch_px,
+            "confidence": self.confidence,
+            "line_confidences": list(self.line_confidences),
+            "image_size": list(self.image_size),
+            "page": self.page,
+        }
+
+
+def _as_quad(points) -> Quad:
+    return tuple((round(float(x), 2), round(float(y), 2)) for x, y in np.asarray(points, np.float64))
 
 
 class _Reading:
     """One decoded MRZ candidate."""
 
-    __slots__ = ("mrz_type", "lines", "confidence", "passed", "total", "quads", "flip", "edits", "bad_dates", "bad_codes")
+    __slots__ = ("mrz_type", "lines", "confidence", "line_confidences", "passed", "total", "quads", "flip",
+                 "edits", "bad_dates", "bad_codes")
 
-    def __init__(self, mrz_type, lines, confidence, quads, flip, edits):
-        self.mrz_type, self.lines, self.confidence, self.quads, self.flip = mrz_type, lines, confidence, quads, flip
+    def __init__(self, mrz_type, lines, line_confidences, quads, flip, edits):
+        # quads: one per line in reading order; with flip=True (upside-down text)
+        # their corners are still in detector order, see warp_line
+        self.mrz_type, self.lines, self.quads, self.flip = mrz_type, lines, quads, flip
+        self.line_confidences = [float(c) for c in line_confidences]
+        self.confidence = float(np.mean(self.line_confidences))
         self.edits = edits
         status = parser.check_status(mrz_type, lines)
         self.passed, self.total = sum(status.values()), len(status)
@@ -128,7 +214,7 @@ class FastMRZ:
         raise ValueError("Unsupported input_type: %s" % input_type)
 
     @staticmethod
-    def _pdf_pages(input_data, dpi=200, max_pages=10):
+    def _pdf_pages(input_data, dpi=_PDF_DPI, max_pages=10):
         """Render PDF pages (path or bytes) to grey images with PyMuPDF."""
         try:
             import pymupdf
@@ -171,9 +257,9 @@ class FastMRZ:
             mrz_type, lines, edits = parser.repair(texts, [c[1] for c in chunk])
             if mrz_type is None or edits > _MAX_EDITS:
                 continue    # not MRZ shaped: a real zone never needs that much repair
-            conf = float(np.mean([c[2] for c in chunk]))
             quads = candidates[ci]["quads"]
-            readings.append(_Reading(mrz_type, lines, conf, quads[::-1] if flip else quads, flip, edits))
+            readings.append(_Reading(mrz_type, lines, [c[2] for c in chunk], quads[::-1] if flip else quads,
+                                     flip, edits))
         return readings
 
     def _stages(self, gray):
@@ -226,7 +312,67 @@ class FastMRZ:
                     break
         return best if best is not None and best.plausible else None
 
+    def _find(self, input_data, input_type, caller):
+        """Locate and read the MRZ: the one search behind every public method.
+
+        Returns ``(reading, gray, page)``: the best ``_Reading`` (or ``None``),
+        the grey image it refers to and the PDF page index (``None`` for images).
+        """
+        if input_type == "text":
+            raise ValueError("%s() needs an image: input_type='text' has no image to locate the MRZ in." % caller)
+        if input_type == "pdf":
+            for i, gray in enumerate(self._pdf_pages(input_data)):
+                reading = self._read(gray)
+                if reading is not None:
+                    return reading, gray, i
+            return None, None, None
+        gray = self._to_gray(self._load(input_data, input_type))
+        return self._read(gray), gray, None
+
     # -------------------------------------------------------------------- API
+    def read(self, input_data: InputData, input_type: InputType = "imagepath") -> Optional[MRZReading]:
+        """Locate and read the MRZ of one document, with its position in the image.
+
+        Args:
+            input_data, input_type: As for :meth:`get_details`, except that
+                ``"text"`` is not supported (there is no image to locate the MRZ in).
+
+        Returns:
+            A :class:`MRZReading` with the MRZ lines, one quad per line, the
+            character pitch, the recogniser confidence and, for PDF input, the
+            page; ``None`` when no MRZ is found. Only the best MRZ of the image is
+            returned: to find several documents on one page, mask
+            ``reading.quads`` and call ``read`` again.
+
+        Raises:
+            ValueError: The input cannot be read, or ``input_type`` is ``"text"``.
+        """
+        reading, gray, page = self._find(input_data, input_type, "read")
+        if reading is None:
+            return None
+        quads, text_quads, pitches = [], [], []
+        for q, line in zip(reading.quads, reading.lines):
+            q = np.float32(q)
+            tight, pitch = measure_line(gray, q, len(line), flip=reading.flip)
+            if reading.flip:
+                q = q[[2, 3, 0, 1]]    # corners in text orientation
+            quads.append(_as_quad(q))
+            text_quads.append(None if tight is None else _as_quad(tight))
+            if pitch is not None:
+                pitches.append(pitch)
+        h, w = gray.shape[:2]
+        return MRZReading(
+            mrz_type=reading.mrz_type,
+            lines=tuple(reading.lines),
+            quads=tuple(quads),
+            text_quads=tuple(text_quads),
+            char_pitch_px=round(float(np.mean(pitches)), 3) if pitches else None,
+            confidence=reading.confidence,
+            line_confidences=tuple(reading.line_confidences),
+            image_size=(int(w), int(h)),
+            page=page,
+        )
+
     @overload
     def get_details(self, input_data: InputData, input_type: InputType = ...,
                     ignore_parse: Literal[False] = ..., include_checkdigit: bool = ...) -> MRZDetails: ...
@@ -280,14 +426,7 @@ class FastMRZ:
             if ignore_parse:
                 return "\n".join(lines)
             return parser.parse(lines, include_checkdigit=include_checkdigit)
-        if input_type == "pdf":
-            reading = None
-            for page in self._pdf_pages(input_data):
-                reading = self._read(page)
-                if reading is not None:
-                    break
-        else:
-            reading = self._read(self._load(input_data, input_type))
+        reading = self._find(input_data, input_type, "get_details")[0]
         if reading is None:
             return "" if ignore_parse else dict(_NO_MRZ)
         if ignore_parse:
@@ -340,21 +479,11 @@ class FastMRZ:
             TD1). ``None`` when no MRZ is found.
 
         Raises:
-            ValueError: The input cannot be read.
+            ValueError: The input cannot be read, or ``input_type`` is ``"text"``.
         """
-        if input_type == "pdf":
-            for image in self._pdf_pages(input_data):
-                reading = self._read(image)
-                if reading is not None:
-                    break
-            else:
-                return None
-        else:
-            image = self._load(input_data, input_type)
-            reading = self._read(image)
+        reading, gray, _ = self._find(input_data, input_type, "get_mrz_image")
         if reading is None:
             return None
-        gray = self._to_gray(image)
         return np.vstack([warp_line(gray, q, LINE_W, LINE_H, flip=reading.flip) for q in reading.quads])
 
     def validate_mrz(self, mrz_text: str) -> Dict[str, Union[bool, str]]:
