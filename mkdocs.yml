@@ -36,9 +36,8 @@ theme:
     - content.tabs.link
   icon:
     repo: fontawesome/brands/github
+    logo: material/book-open-page-variant
   favicon: assets/favicon.png
-  logo:
-    icon: material/book-open-page-variant
 
 markdown_extensions:
   - pymdownx.highlight:
