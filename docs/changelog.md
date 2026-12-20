@@ -15,6 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   that cannot be measured), an estimate of the character pitch in pixels, overall and per-line recogniser
   confidence, and for PDF input the page index and rendered image size. `to_dict()` gives a JSON-serialisable
   form (#47)
+- Documentation is published on Read the Docs at https://fastmrz.readthedocs.io/, linked from the README badge and
+  the `Documentation` project URL on PyPI
 
 ### Changed
 

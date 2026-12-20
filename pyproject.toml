@@ -58,6 +58,7 @@ pdf = []
 
 [project.urls]
 Homepage = "https://github.com/sivakumar-mahalingam/fastmrz/"
+Documentation = "https://fastmrz.readthedocs.io/"
 Source = "https://github.com/sivakumar-mahalingam/fastmrz"
 Tracker = "https://github.com/sivakumar-mahalingam/fastmrz/issues"
 

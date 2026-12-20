@@ -11,6 +11,7 @@
 [![llms.txt](https://img.shields.io/badge/llms.txt-%E2%9C%93-blue)](https://context7.com/sivakumar-mahalingam/fastmrz/llms.txt)
 [![CodeFactor](https://www.codefactor.io/repository/github/sivakumar-mahalingam/fastmrz/badge)](https://www.codefactor.io/repository/github/sivakumar-mahalingam/fastmrz)
 [![CodeQL](https://github.com/sivakumar-mahalingam/fastmrz/actions/workflows/codeql.yml/badge.svg)](https://github.com/sivakumar-mahalingam/fastmrz/actions/workflows/codeql.yml)
+[![Documentation](https://img.shields.io/readthedocs/fastmrz?logo=readthedocs&logoColor=959DA5)](https://fastmrz.readthedocs.io/en/latest/)
 
 <a href="https://github.com/sivakumar-mahalingam/fastmrz/" target="_blank">
     <img src="https://raw.githubusercontent.com/sivakumar-mahalingam/fastmrz/main/docs/FastMRZ.png" alt="FastMRZ Python passport MRZ reader" />
@@ -291,16 +292,17 @@ Use `FastMRZ.get_details` as shown in the [quick start](#quick-start) when migra
 
 ## Documentation
 
-The documentation is maintained in the [`docs`](https://github.com/sivakumar-mahalingam/fastmrz/tree/main/docs) directory:
+The full documentation is published at [fastmrz.readthedocs.io](https://fastmrz.readthedocs.io/en/latest/). Its source is in the
+[`docs`](https://github.com/sivakumar-mahalingam/fastmrz/tree/main/docs) directory.
 
-- [Getting started](https://github.com/sivakumar-mahalingam/fastmrz/blob/main/docs/getting-started.md): installation and setup
-- [How it works](https://github.com/sivakumar-mahalingam/fastmrz/blob/main/docs/how-it-works.md): architecture and processing pipeline
-- [API reference](https://github.com/sivakumar-mahalingam/fastmrz/blob/main/docs/api-reference.md): complete API documentation
-- [Supported documents](https://github.com/sivakumar-mahalingam/fastmrz/blob/main/docs/supported-documents.md): document types and MRZ formats
-- [Input formats](https://github.com/sivakumar-mahalingam/fastmrz/blob/main/docs/input-formats.md): supported input types
-- [Checksum validation](https://github.com/sivakumar-mahalingam/fastmrz/blob/main/docs/checksum-validation.md): ICAO check digit details
-- [Limitations](https://github.com/sivakumar-mahalingam/fastmrz/blob/main/docs/limitations.md): known limitations
-- [Changelog](https://github.com/sivakumar-mahalingam/fastmrz/blob/main/docs/changelog.md): version history and migration guide
+- [Getting started](https://fastmrz.readthedocs.io/en/latest/getting-started/): installation and setup
+- [How it works](https://fastmrz.readthedocs.io/en/latest/how-it-works/): architecture and processing pipeline
+- [API reference](https://fastmrz.readthedocs.io/en/latest/api-reference/): complete API documentation
+- [Supported documents](https://fastmrz.readthedocs.io/en/latest/supported-documents/): document types and MRZ formats
+- [Input formats](https://fastmrz.readthedocs.io/en/latest/input-formats/): supported input types
+- [Checksum validation](https://fastmrz.readthedocs.io/en/latest/checksum-validation/): ICAO check digit details
+- [Limitations](https://fastmrz.readthedocs.io/en/latest/limitations/): known limitations
+- [Changelog](https://fastmrz.readthedocs.io/en/latest/changelog/): version history and migration guide
 
 ## Roadmap
 
@@ -312,7 +314,7 @@ Suggestions are welcome: open a [feature request](https://github.com/sivakumar-m
 
 ## Contributing
 
-Contributions are welcome. Read the [contributing guide](https://github.com/sivakumar-mahalingam/fastmrz/blob/main/docs/contributing.md)
+Contributions are welcome. Read the [contributing guide](https://fastmrz.readthedocs.io/en/latest/contributing/)
 for the development setup and conventions, then:
 
 ```bash
