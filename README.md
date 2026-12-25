@@ -190,7 +190,8 @@ Inputs that cannot be read at all (missing file, undecodable image, invalid Base
 | `validate_mrz(mrz_text)` | `{"is_valid": bool, "status_message": str}` | - |
 
 `strict=True` returns the MRZ as read: failing check digits give `status: "FAILURE"` instead of being repaired with
-the recogniser's second-choice characters. Use it when a wrong value is worse than no value. See
+the recogniser's second-choice characters, and the issuing state is not aligned with the nationality. Use it when a
+wrong value is worse than no value. See
 [strict mode](https://fastmrz.readthedocs.io/en/latest/api-reference/#strict-mode).
 
 `workers` defaults to the number of CPUs, capped at 8. Expect roughly 1.5x the throughput of a plain loop on a

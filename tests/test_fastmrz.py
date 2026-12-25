@@ -4,6 +4,7 @@ import json
 import unittest
 import warnings
 from unittest import mock
+from unittest import mock
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -565,18 +566,26 @@ def _hesitate(probs, ln, i, read, alt, p_read=0.6, p_alt=0.4):
 
 
 class _MisreadRecognizer:
-    """Wraps the real recogniser and misreads one character of one known line."""
+    """Wraps the real recogniser and misreads one character of one known line.
 
-    def __init__(self, inner, line, pos, read, alt):
+    ``conf`` overrides the confidence of the misread line; ``active`` (a callable)
+    limits the misread to some calls. ``hits`` counts the misreads made.
+    """
+
+    def __init__(self, inner, line, pos, read, alt, conf=None, active=None):
         self.inner, self.line, self.pos, self.read, self.alt = inner, line, pos, read, alt
+        self.conf, self.active, self.hits = conf, active, 0
 
     def __call__(self, strips):
         out = []
         for text, probs, conf in self.inner(strips):
-            if text == self.line:
+            if text == self.line and (self.active is None or self.active()):
                 text = text[:self.pos] + self.read + text[self.pos + 1:]
                 probs = [list(p) for p in probs]
                 _hesitate([probs], 0, self.pos, self.read, self.alt)
+                if self.conf is not None:
+                    conf = self.conf
+                self.hits += 1
             out.append((text, probs, conf))
         return out
 
@@ -622,11 +631,12 @@ class TestStrict(unittest.TestCase):
         self.assertEqual((mrz_type, kept), ("TD3", self.UK_LINES))
 
     def test_images_unchanged(self):
-        for name in ["td3.jpg", "td2.jpg", "td1.jpg", "mrva.jpg", "mrvb.jpg", "passport_uk.jpg",
-                     "chn_passport_scan.jpg"]:
-            with self.subTest(name=name):
-                self.assertEqual(fast_mrz.get_details(DATA_DIR / name, strict=True),
-                                 fast_mrz.get_details(DATA_DIR / name))
+        # none of the sample images needs a repair, so strict mode reads them all the same
+        images = sorted(p for p in DATA_DIR.iterdir() if p.suffix.lower() in (".jpg", ".jpeg", ".png"))
+        self.assertGreater(len(images), 10)
+        for path in images:
+            with self.subTest(name=path.name):
+                self.assertEqual(fast_mrz.get_details(path, strict=True), fast_mrz.get_details(path))
         self.assertEqual(fast_mrz.get_details(DATA_DIR / "nomrz.jpg", strict=True)["status_message"],
                          "No MRZ detected")
 
@@ -637,8 +647,9 @@ class TestStrict(unittest.TestCase):
     def test_image_misread(self):
         image = DATA_DIR / "passport_uk.jpg"
         fm = FastMRZ()
-        fm.recognizer = _MisreadRecognizer(fm.recognizer, self.UK_LINES[1], 16, "6", "5")
+        fm.recognizer = misread = _MisreadRecognizer(fm.recognizer, self.UK_LINES[1], 16, "6", "5")
         repaired = fm.get_details(image)
+        self.assertGreater(misread.hits, 0)
         self.assertEqual(repaired["status"], "SUCCESS")
         self.assertEqual(repaired["birth_date"], fast_mrz.get_details(image)["birth_date"])
 
@@ -650,6 +661,40 @@ class TestStrict(unittest.TestCase):
         self.assertEqual(fm.read(image).lines[1][16], "5")
         self.assertEqual(fm.get_details_batch([image], strict=True, workers=1), [strict])
         self.assertIsNotNone(fm.get_mrz_image(image, strict=True))
+
+    def test_image_misread_low_confidence(self):
+        # a real MRZ read with low confidence: strict mode names the failing check
+        # instead of reporting "No MRZ detected"
+        image = DATA_DIR / "passport_uk.jpg"
+        fm = FastMRZ()
+        fm.recognizer = misread = _MisreadRecognizer(fm.recognizer, self.UK_LINES[1], 16, "6", "5", conf=0.5)
+        self.assertEqual(fm.get_details(image)["status"], "SUCCESS")
+        strict = fm.get_details(image, strict=True)
+        self.assertGreater(misread.hits, 0)
+        self.assertEqual(strict["status"], "FAILURE")
+        self.assertEqual(strict["status_message"], "Date of birth checksum is not matching")
+
+    def test_image_misread_first_stage_only(self):
+        # the first detector setting misreads, a later one reads correctly: strict mode
+        # keeps searching instead of settling for the failing read
+        import fastmrz.fastmrz as fastmrz_module
+        image = DATA_DIR / "passport_uk.jpg"
+        stage = [0]
+        real_find = fastmrz_module.find_candidates
+
+        def counting_find(*args, **kwargs):
+            stage[0] += 1
+            return real_find(*args, **kwargs)
+
+        fm = FastMRZ()
+        fm.recognizer = misread = _MisreadRecognizer(fm.recognizer, self.UK_LINES[1], 16, "6", "5",
+                                                     active=lambda: stage[0] == 1)
+        with mock.patch.object(fastmrz_module, "find_candidates", counting_find):
+            result = fm.get_details(image, strict=True)
+        self.assertGreater(misread.hits, 0)
+        self.assertGreater(stage[0], 1)
+        self.assertEqual(result["status"], "SUCCESS")
+        self.assertEqual(result["birth_date"], fast_mrz.get_details(image)["birth_date"])
 
 
 if __name__ == "__main__":

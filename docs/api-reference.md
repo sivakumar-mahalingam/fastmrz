@@ -152,6 +152,11 @@ With `strict=True` these corrections are skipped:
 Use it when a wrong value is worse than no value, e.g. identity verification: a `FAILURE` can then be sent for a
 retake or manual review. `strict` has no effect on `input_type="text"`, which is never corrected.
 
+When a reading fails a check in strict mode, FastMRZ keeps trying other detector settings, since one of them may read
+the character correctly, and stops once two settings agree. This makes such failures somewhat slower than a
+default read. A low-confidence reading that fails a check is still returned as long as at least half of its check
+digits pass, so `status_message` names the failing check rather than saying `"No MRZ detected"`.
+
 !!! note
     Check digits detect reading errors, not forgeries. The algorithm is public, so a forged document can carry valid
     check digits. `SUCCESS` means the MRZ was read consistently, not that the document is genuine.

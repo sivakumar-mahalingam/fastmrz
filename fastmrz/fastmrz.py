@@ -298,8 +298,11 @@ class FastMRZ:
                         best = r
                 if best is not None and best.valid and best.edits <= 1 and not best.bad_dates:
                     return best
-            if best is not None and best.clean:
-                break    # readable MRZ whose check digits are simply wrong
+            if best is not None and best.clean and (best.valid or not strict):
+                # readable MRZ whose check digits are simply wrong. In strict mode a failing
+                # check may be a misread that another detector setting reads correctly, so
+                # keep searching until two stages agree (below).
+                break
             if stage_best is not None and stage_best.lines == best.lines and (
                     (best.valid and not best.bad_dates and not best.bad_codes)
                     or (stage_best.edits == 0 and best.edits == 0 and best.confidence >= 0.95)):
@@ -310,7 +313,16 @@ class FastMRZ:
                 agree[key] = agree.get(key, 0) + 1
                 if agree[key] >= 2:
                     break
-        return best if best is not None and best.plausible else None
+        if best is None:
+            return None
+        if best.plausible:
+            return best
+        # strict mode keeps low-confidence readings that fail a check, as long as at least half
+        # of the check digits pass: that is an MRZ, and the caller is told which check failed
+        # instead of "No MRZ detected" (by default such a reading would have been repaired)
+        if strict and 2 * best.passed >= best.total:
+            return best
+        return None
 
     def _find(self, input_data, input_type, caller, strict=False):
         """Locate and read the MRZ: the one search behind every public method.
