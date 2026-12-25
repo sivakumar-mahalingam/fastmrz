@@ -153,8 +153,8 @@ Use it when a wrong value is worse than no value, e.g. identity verification: a 
 retake or manual review. `strict` has no effect on `input_type="text"`, which is never corrected.
 
 When a reading fails a check in strict mode, FastMRZ keeps trying other detector settings, since one of them may read
-the character correctly, and stops once two settings agree. This makes such failures somewhat slower than a
-default read. A low-confidence reading that fails a check is still returned as long as at least half of its check
+the character correctly. It stops once two settings agree on a confident reading, otherwise after trying all of them,
+so such a failure can take a few times longer than a default read. A low-confidence reading that fails a check is still returned as long as at least half of its check
 digits pass, so `status_message` names the failing check rather than saying `"No MRZ detected"`.
 
 !!! note

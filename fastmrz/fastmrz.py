@@ -318,9 +318,10 @@ class FastMRZ:
         if best.plausible:
             return best
         # strict mode keeps low-confidence readings that fail a check, as long as at least half
-        # of the check digits pass: that is an MRZ, and the caller is told which check failed
-        # instead of "No MRZ detected" (by default such a reading would have been repaired)
-        if strict and 2 * best.passed >= best.total:
+        # of the check digits pass and the read needed few structural fixes (as for plausible):
+        # that is an MRZ, and the caller is told which check failed instead of "No MRZ detected"
+        # (by default such a reading would have been repaired)
+        if strict and 2 * best.passed >= best.total and best.edits <= 3:
             return best
         return None
 

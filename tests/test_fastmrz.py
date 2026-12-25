@@ -11,6 +11,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+import fastmrz.fastmrz as fastmrz_module
 from fastmrz import FastMRZ, MRZReading
 from fastmrz import parser
 from fastmrz import detector
@@ -676,8 +677,8 @@ class TestStrict(unittest.TestCase):
 
     def test_image_misread_first_stage_only(self):
         # the first detector setting misreads, a later one reads correctly: strict mode
-        # keeps searching instead of settling for the failing read
-        import fastmrz.fastmrz as fastmrz_module
+        # keeps searching instead of settling for the failing read. Stages are counted by the
+        # calls to find_candidates, which FastMRZ._read makes once per detector setting.
         image = DATA_DIR / "passport_uk.jpg"
         stage = [0]
         real_find = fastmrz_module.find_candidates
