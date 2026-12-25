@@ -96,6 +96,8 @@ Greedy CTC decoding returns, for each line, the text, a probability vector for e
 - **Issuer correction:** an issuing-state code that differs from the nationality by one or two letters the recogniser also considered is corrected.
 - **Check-digit guided fixes:** when a check digit fails, at most two substitutions among the recogniser's own second choices are tried. As a last resort only the check digits themselves are re-read, and the result is accepted only if every check then passes.
 
+With `strict=True` only the format fit and positional character sets run; issuer correction and check-digit guided fixes are skipped (see [Strict mode](api-reference.md#strict-mode)).
+
 Readings that would need more than six edits are discarded as "not an MRZ".
 
 ### Step 6: Selection

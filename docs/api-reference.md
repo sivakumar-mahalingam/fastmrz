@@ -67,6 +67,8 @@ get_details(
     input_type: InputType = "imagepath",
     ignore_parse: bool = False,
     include_checkdigit: bool = True,
+    *,
+    strict: bool = False,
 ) -> Union[MRZDetails, str]
 ```
 
@@ -80,6 +82,7 @@ Read and parse the MRZ of one document.
 | `input_type` | `InputType` | `"imagepath"` | One of `"imagepath"`, `"numpy"`, `"base64"`, `"bytes"`, `"pdf"`, `"text"`. See [Input Formats](input-formats.md). |
 | `ignore_parse` | `bool` | `False` | If `True`, returns the raw MRZ text instead of the parsed dictionary. |
 | `include_checkdigit` | `bool` | `True` | If `True`, includes the `*_checkdigit` fields in the output dictionary. |
+| `strict` | `bool` | `False` | Keyword only. If `True`, the MRZ is returned as read: no character is changed to make a check digit pass, and the issuing state is not aligned with the nationality. A misread field then gives `status: "FAILURE"` instead of a guessed value. See [Strict mode](#strict-mode). |
 
 **Returns:**
 
@@ -123,7 +126,35 @@ raw_mrz = fast_mrz.get_details("passport.jpg", ignore_parse=True)
 
 # Exclude check digits from output
 result = fast_mrz.get_details("passport.jpg", include_checkdigit=False)
+
+# Report a misread as FAILURE instead of repairing it
+result = fast_mrz.get_details("passport.jpg", strict=True)
 ```
+
+#### Strict mode
+
+By default, a field whose check digit fails on an image is repaired with the recogniser's own second-choice
+characters, and an issuing-state code that differs from the nationality by one or two letters is aligned with it
+(see [How It Works](how-it-works.md#step-5-repair)). This recovers most OCR errors, but the result looks the same as a
+clean read: a repair can occasionally pick a different value that also satisfies the check digit, and it still
+reports `SUCCESS`.
+
+With `strict=True` these corrections are skipped:
+
+| Repair step | Default | `strict=True` |
+|---|---|---|
+| Line length fitted to the format | Yes | Yes |
+| Character type per position (`O` to `0` in a date, `0` to `O` in a name) | Yes | Yes |
+| Issuing state aligned with the nationality | Yes | No |
+| Second-choice characters tried in a field whose check digit fails | Yes | No |
+| Check digits themselves re-read | Yes | No |
+
+Use it when a wrong value is worse than no value, e.g. identity verification: a `FAILURE` can then be sent for a
+retake or manual review. `strict` has no effect on `input_type="text"`, which is never corrected.
+
+!!! note
+    Check digits detect reading errors, not forgeries. The algorithm is public, so a forged document can carry valid
+    check digits. `SUCCESS` means the MRZ was read consistently, not that the document is genuine.
 
 ---
 
@@ -136,6 +167,8 @@ get_details_batch(
     ignore_parse: bool = False,
     include_checkdigit: bool = True,
     workers: Optional[int] = None,
+    *,
+    strict: bool = False,
 ) -> List[Union[MRZDetails, str]]
 ```
 
@@ -146,7 +179,7 @@ Read many documents in parallel on a thread pool.
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `inputs` | `Iterable[InputData]` | Required | The documents, all of the same `input_type`. |
-| `input_type`, `ignore_parse`, `include_checkdigit` | | | As for `get_details`. |
+| `input_type`, `ignore_parse`, `include_checkdigit`, `strict` | | | As for `get_details`. |
 | `workers` | `int \| None` | `None` | Number of threads. Defaults to the number of CPUs, at most 8. `1` reads sequentially. |
 
 **Returns:**
@@ -170,6 +203,8 @@ Expect about 1.5x the throughput of a plain loop on a 4-core CPU; OpenCV already
 read(
     input_data: InputData,
     input_type: InputType = "imagepath",
+    *,
+    strict: bool = False,
 ) -> Optional[MRZReading]
 ```
 
@@ -178,7 +213,7 @@ same search, so all three agree on which MRZ they found.
 
 **Parameters:**
 
-As for `get_details`; `"text"` is not supported (there is no image to locate the MRZ in).
+As for `get_details`, including `strict`; `"text"` is not supported (there is no image to locate the MRZ in).
 
 **Returns:**
 
@@ -245,6 +280,8 @@ if reading is not None:
 get_mrz_image(
     input_data: InputData,
     input_type: InputType = "imagepath",
+    *,
+    strict: bool = False,
 ) -> Optional[numpy.ndarray]
 ```
 
@@ -252,7 +289,7 @@ Return the MRZ as the recogniser saw it.
 
 **Parameters:**
 
-As for `get_details`; `"text"` is not supported.
+As for `get_details`, including `strict`; `"text"` is not supported.
 
 **Returns:**
 

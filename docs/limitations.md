@@ -11,7 +11,7 @@ This document outlines the current limitations and known issues of FastMRZ 3.
 Known weak spots:
 
 - **Non-standard line length:** some documents print a 43-character line. The output is padded to the standard 44.
-- **Look-alike characters without a check digit:** `0`/`O`, `0`/`D` and `O`/`Q` in names, optional data or alphanumeric document numbers depend purely on the glyph shape. Fonts far from OCR-B are less reliable there. Fields with a check digit are repaired automatically.
+- **Look-alike characters without a check digit:** `0`/`O`, `0`/`D` and `O`/`Q` in names, optional data or alphanumeric document numbers depend purely on the glyph shape. Fonts far from OCR-B are less reliable there. Fields with a check digit are repaired automatically, unless `strict=True` is passed.
 - **Very small print:** MRZ characters smaller than about 8 px high are not readable.
 
 **Recommendation:** capture the document so the MRZ is reasonably sharp and its characters are at least ~10 px tall. Rotation, perspective, moderate blur, JPEG compression, dim lighting and noise are handled.
