@@ -15,6 +15,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   that cannot be measured), an estimate of the character pitch in pixels, overall and per-line recogniser
   confidence, and for PDF input the page index and rendered image size. `to_dict()` gives a JSON-serialisable
   form (#47)
+- `strict` keyword argument on `get_details`, `get_details_batch`, `read` and `get_mrz_image` (default `False`).
+  With `strict=True` the MRZ is returned as read: no character is changed to make a check digit pass and the
+  issuing state is not aligned with the nationality, so a misread field gives `status: "FAILURE"` instead of a
+  guessed value. Line length and the character type of each position are still enforced. A strict read that fails
+  a check tries more detector settings before giving up, so it can take longer than a default read (#55)
 - Documentation is published on Read the Docs at https://fastmrz.readthedocs.io/, linked from the README badge and
   the `Documentation` project URL on PyPI
 

@@ -533,13 +533,18 @@ def _match_issuer(mrz_type, lines, probs, min_p=0.03):
     return out
 
 
-def repair(lines, probs):
+def repair(lines, probs, strict=False):
     """Turn raw recogniser output into a well formed MRZ.
 
     ``lines`` are the recognised strings, ``probs`` the per character
     probability vectors (indexed like :data:`CHARSET`). Returns
     ``(mrz_type, lines, edits)`` where ``edits`` counts the structural corrections
     that were needed; ``mrz_type`` is ``None`` when the text is not MRZ shaped.
+
+    With ``strict=True`` only the structural steps run (line length and the
+    character class of each position). No character is changed to match the
+    issuing state to the nationality or to make a check digit pass, so a
+    misread field stays as read and its check digit keeps failing.
     """
     n = len(lines)
     if n not in (2, 3) or any(len(ln) < 10 for ln in lines):
@@ -564,9 +569,12 @@ def repair(lines, probs):
     if mrz_type is None:
         return None, lines, 0
     masked = _apply_masks(mrz_type, fitted, fprobs)
-    masked = _match_issuer(detect_type(masked) or mrz_type, masked, fprobs)
+    if not strict:
+        masked = _match_issuer(detect_type(masked) or mrz_type, masked, fprobs)
     edits += sum(a != b for x, y in zip(fitted, masked) for a, b in zip(x, y))
     mrz_type = detect_type(masked)
+    if strict:
+        return mrz_type, masked, edits
     fixed = _fix_check_digits(mrz_type, _fix_checks(mrz_type, masked, fprobs), fprobs)
     # substitutions made only to satisfy a check digit weigh double
     edits += 2 * sum(a != b for x, y in zip(masked, fixed) for a, b in zip(x, y))

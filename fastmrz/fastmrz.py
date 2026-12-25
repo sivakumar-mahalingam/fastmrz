@@ -238,7 +238,7 @@ class FastMRZ:
                 yield np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, pix.n)[:, :, 0].copy()
 
     # ---------------------------------------------------------------- reading
-    def _evaluate(self, gray, candidates):
+    def _evaluate(self, gray, candidates, strict=False):
         """Recognise candidate blocks (both reading directions) and return the readings."""
         candidates = [refine_candidate(gray, c) for c in candidates]
         strips, index = [], []
@@ -254,7 +254,7 @@ class FastMRZ:
             chunk = results[pos:pos + n]
             pos += n
             texts = [c[0] for c in chunk]
-            mrz_type, lines, edits = parser.repair(texts, [c[1] for c in chunk])
+            mrz_type, lines, edits = parser.repair(texts, [c[1] for c in chunk], strict=strict)
             if mrz_type is None or edits > _MAX_EDITS:
                 continue    # not MRZ shaped: a real zone never needs that much repair
             quads = candidates[ci]["quads"]
@@ -282,7 +282,7 @@ class FastMRZ:
         yield dict(long_sides=(1024,), rotations=(45, -45))
         yield dict(long_sides=(1024,), rotations=(30, -30, 60, -60))
 
-    def _read(self, image):
+    def _read(self, image, strict=False):
         gray = self._to_gray(image)
         best = None
         agree = {}    # text read without any repair -> number of detector stages that produced it
@@ -291,15 +291,18 @@ class FastMRZ:
             stage_best = None
             # the top candidate alone usually settles it; the rest are read in groups of three
             for start, stop in [(0, 1)] + [(i, i + 3) for i in range(1, len(candidates), 3)]:
-                for r in self._evaluate(gray, candidates[start:stop]):
+                for r in self._evaluate(gray, candidates[start:stop], strict=strict):
                     if stage_best is None or r.score > stage_best.score:
                         stage_best = r
                     if best is None or r.score > best.score:
                         best = r
                 if best is not None and best.valid and best.edits <= 1 and not best.bad_dates:
                     return best
-            if best is not None and best.clean:
-                break    # readable MRZ whose check digits are simply wrong
+            if best is not None and best.clean and (best.valid or not strict):
+                # readable MRZ whose check digits are simply wrong. In strict mode a failing
+                # check may be a misread that another detector setting reads correctly, so
+                # keep searching until two stages agree (below).
+                break
             if stage_best is not None and stage_best.lines == best.lines and (
                     (best.valid and not best.bad_dates and not best.bad_codes)
                     or (stage_best.edits == 0 and best.edits == 0 and best.confidence >= 0.95)):
@@ -310,9 +313,19 @@ class FastMRZ:
                 agree[key] = agree.get(key, 0) + 1
                 if agree[key] >= 2:
                     break
-        return best if best is not None and best.plausible else None
+        if best is None:
+            return None
+        if best.plausible:
+            return best
+        # strict mode keeps low-confidence readings that fail a check, as long as at least half
+        # of the check digits pass and the read needed few structural fixes (as for plausible):
+        # that is an MRZ, and the caller is told which check failed instead of "No MRZ detected"
+        # (by default such a reading would have been repaired)
+        if strict and 2 * best.passed >= best.total and best.edits <= 3:
+            return best
+        return None
 
-    def _find(self, input_data, input_type, caller):
+    def _find(self, input_data, input_type, caller, strict=False):
         """Locate and read the MRZ: the one search behind every public method.
 
         Returns ``(reading, gray, page)``: the best ``_Reading`` (or ``None``),
@@ -322,20 +335,22 @@ class FastMRZ:
             raise ValueError("%s() needs an image: input_type='text' has no image to locate the MRZ in." % caller)
         if input_type == "pdf":
             for i, gray in enumerate(self._pdf_pages(input_data)):
-                reading = self._read(gray)
+                reading = self._read(gray, strict=strict)
                 if reading is not None:
                     return reading, gray, i
             return None, None, None
         gray = self._to_gray(self._load(input_data, input_type))
-        return self._read(gray), gray, None
+        return self._read(gray, strict=strict), gray, None
 
     # -------------------------------------------------------------------- API
-    def read(self, input_data: InputData, input_type: InputType = "imagepath") -> Optional[MRZReading]:
+    def read(self, input_data: InputData, input_type: InputType = "imagepath", *,
+             strict: bool = False) -> Optional[MRZReading]:
         """Locate and read the MRZ of one document, with its position in the image.
 
         Args:
             input_data, input_type: As for :meth:`get_details`, except that
                 ``"text"`` is not supported (there is no image to locate the MRZ in).
+            strict: As for :meth:`get_details`.
 
         Returns:
             A :class:`MRZReading` with the MRZ lines, one quad per line, the
@@ -347,7 +362,7 @@ class FastMRZ:
         Raises:
             ValueError: The input cannot be read, or ``input_type`` is ``"text"``.
         """
-        reading, gray, page = self._find(input_data, input_type, "read")
+        reading, gray, page = self._find(input_data, input_type, "read", strict=strict)
         if reading is None:
             return None
         quads, text_quads, pitches = [], [], []
@@ -375,22 +390,27 @@ class FastMRZ:
 
     @overload
     def get_details(self, input_data: InputData, input_type: InputType = ...,
-                    ignore_parse: Literal[False] = ..., include_checkdigit: bool = ...) -> MRZDetails: ...
+                    ignore_parse: Literal[False] = ..., include_checkdigit: bool = ..., *,
+                    strict: bool = ...) -> MRZDetails: ...
 
     @overload
     def get_details(self, input_data: InputData, input_type: InputType,
-                    ignore_parse: Literal[True], include_checkdigit: bool = ...) -> str: ...
+                    ignore_parse: Literal[True], include_checkdigit: bool = ..., *,
+                    strict: bool = ...) -> str: ...
 
     @overload
     def get_details(self, input_data: InputData, input_type: InputType = ..., *,
-                    ignore_parse: Literal[True], include_checkdigit: bool = ...) -> str: ...
+                    ignore_parse: Literal[True], include_checkdigit: bool = ...,
+                    strict: bool = ...) -> str: ...
 
     @overload
     def get_details(self, input_data: InputData, input_type: InputType = ...,
-                    ignore_parse: bool = ..., include_checkdigit: bool = ...) -> Union[MRZDetails, str]: ...
+                    ignore_parse: bool = ..., include_checkdigit: bool = ..., *,
+                    strict: bool = ...) -> Union[MRZDetails, str]: ...
 
     def get_details(self, input_data: InputData, input_type: InputType = "imagepath",
-                    ignore_parse: bool = False, include_checkdigit: bool = True) -> Union[MRZDetails, str]:
+                    ignore_parse: bool = False, include_checkdigit: bool = True, *,
+                    strict: bool = False) -> Union[MRZDetails, str]:
         """Read and parse the MRZ of one document.
 
         Args:
@@ -407,6 +427,14 @@ class FastMRZ:
                   never auto-corrected
             ignore_parse: Return the raw MRZ text instead of the parsed fields.
             include_checkdigit: Include the ``*_checkdigit`` keys in the result.
+            strict: Do not correct the read to make the check digits pass. By
+                default a field whose check digit fails is repaired with the
+                recogniser's second-choice characters, and an issuing state that
+                nearly matches the nationality is aligned with it. With
+                ``strict=True`` the MRZ is returned as read (only line length and
+                the character type of each position are enforced), so a misread
+                field gives ``status="FAILURE"`` instead of a guessed value. No
+                effect on ``input_type="text"``, which is never corrected.
 
         Returns:
             With ``ignore_parse=True`` the MRZ lines joined by ``"\\n"``, or ``""`` when
@@ -426,7 +454,7 @@ class FastMRZ:
             if ignore_parse:
                 return "\n".join(lines)
             return parser.parse(lines, include_checkdigit=include_checkdigit)
-        reading = self._find(input_data, input_type, "get_details")[0]
+        reading = self._find(input_data, input_type, "get_details", strict=strict)[0]
         if reading is None:
             return "" if ignore_parse else dict(_NO_MRZ)
         if ignore_parse:
@@ -435,12 +463,12 @@ class FastMRZ:
 
     def get_details_batch(self, inputs: Iterable[InputData], input_type: InputType = "imagepath",
                           ignore_parse: bool = False, include_checkdigit: bool = True,
-                          workers: Optional[int] = None) -> List[Union[MRZDetails, str]]:
+                          workers: Optional[int] = None, *, strict: bool = False) -> List[Union[MRZDetails, str]]:
         """Read many documents in parallel.
 
         Args:
             inputs: The documents, all of the same ``input_type``.
-            input_type, ignore_parse, include_checkdigit: As for :meth:`get_details`.
+            input_type, ignore_parse, include_checkdigit, strict: As for :meth:`get_details`.
             workers: Number of threads. Defaults to the number of CPUs, at most 8;
                 ``1`` reads sequentially.
 
@@ -457,7 +485,7 @@ class FastMRZ:
         def one(item):
             try:
                 return self.get_details(item, input_type=input_type, ignore_parse=ignore_parse,
-                                        include_checkdigit=include_checkdigit)
+                                        include_checkdigit=include_checkdigit, strict=strict)
             except ValueError as exc:
                 return "" if ignore_parse else {"status": "FAILURE", "status_message": str(exc)}
 
@@ -466,12 +494,15 @@ class FastMRZ:
         with ThreadPoolExecutor(max_workers=min(workers, len(inputs))) as pool:
             return list(pool.map(one, inputs))
 
-    def get_mrz_image(self, input_data: InputData, input_type: InputType = "imagepath") -> Optional[np.ndarray]:
+    def get_mrz_image(self, input_data: InputData, input_type: InputType = "imagepath", *,
+                      strict: bool = False) -> Optional[np.ndarray]:
         """Return the MRZ as the recogniser saw it.
 
         Args:
             input_data, input_type: As for :meth:`get_details` (``"text"`` is not
                 supported).
+            strict: As for :meth:`get_details`. It can change which MRZ is
+                found, because readings are compared on their check digits.
 
         Returns:
             A greyscale ``uint8`` array: the rectified MRZ lines stacked top to
@@ -481,7 +512,7 @@ class FastMRZ:
         Raises:
             ValueError: The input cannot be read, or ``input_type`` is ``"text"``.
         """
-        reading, gray, _ = self._find(input_data, input_type, "get_mrz_image")
+        reading, gray, _ = self._find(input_data, input_type, "get_mrz_image", strict=strict)
         if reading is None:
             return None
         return np.vstack([warp_line(gray, q, LINE_W, LINE_H, flip=reading.flip) for q in reading.quads])

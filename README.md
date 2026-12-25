@@ -183,11 +183,16 @@ Inputs that cannot be read at all (missing file, undecodable image, invalid Base
 
 | Method | Returns | Raises |
 |---|---|---|
-| `get_details(input_data, input_type="imagepath", ignore_parse=False, include_checkdigit=True)` | `dict[str, str]`; with `ignore_parse=True` the MRZ text (`""` if none found) | `ValueError` if the input can't be read |
-| `get_details_batch(inputs, input_type="imagepath", ignore_parse=False, include_checkdigit=True, workers=None)` | `list` of `get_details` results, in input order | Never per input: unreadable inputs become `FAILURE` entries |
-| `read(input_data, input_type="imagepath")` | `MRZReading` (lines, per-line quads, character pitch, confidence, page) or `None` | `ValueError` if the input can't be read or `input_type="text"` |
-| `get_mrz_image(input_data, input_type="imagepath")` | `numpy.ndarray` (grey `uint8`, 32 x 640 per MRZ line) or `None` | `ValueError` if the input can't be read |
+| `get_details(input_data, input_type="imagepath", ignore_parse=False, include_checkdigit=True, *, strict=False)` | `dict[str, str]`; with `ignore_parse=True` the MRZ text (`""` if none found) | `ValueError` if the input can't be read |
+| `get_details_batch(inputs, input_type="imagepath", ignore_parse=False, include_checkdigit=True, workers=None, *, strict=False)` | `list` of `get_details` results, in input order | Never per input: unreadable inputs become `FAILURE` entries |
+| `read(input_data, input_type="imagepath", *, strict=False)` | `MRZReading` (lines, per-line quads, character pitch, confidence, page) or `None` | `ValueError` if the input can't be read or `input_type="text"` |
+| `get_mrz_image(input_data, input_type="imagepath", *, strict=False)` | `numpy.ndarray` (grey `uint8`, 32 x 640 per MRZ line) or `None` | `ValueError` if the input can't be read |
 | `validate_mrz(mrz_text)` | `{"is_valid": bool, "status_message": str}` | - |
+
+`strict=True` returns the MRZ as read: failing check digits give `status: "FAILURE"` instead of being repaired with
+the recogniser's second-choice characters, and the issuing state is not aligned with the nationality. Use it when a
+wrong value is worse than no value. See
+[strict mode](https://fastmrz.readthedocs.io/en/latest/api-reference/#strict-mode).
 
 `workers` defaults to the number of CPUs, capped at 8. Expect roughly 1.5x the throughput of a plain loop on a
 4-core CPU, since OpenCV already parallelises work within each image.

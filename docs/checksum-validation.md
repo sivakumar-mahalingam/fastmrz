@@ -235,6 +235,9 @@ A failing check digit means at least one character in the corresponding field wa
 
 For **image** input, FastMRZ uses this to correct recognition errors: when a check digit fails, it tries at most two substitutions among the recogniser's own second-choice characters, and as a last resort re-reads only the check digits. A correction is accepted only if the check digits then pass (see [How It Works](how-it-works.md#step-5-repair)).
 
+With `get_details(..., strict=True)` these corrections are skipped: a failing check digit is reported as
+`status: "FAILURE"` instead of being repaired. See [Strict mode](api-reference.md#strict-mode).
+
 For **text** input (`input_type="text"` and `validate_mrz()`), nothing is corrected: the text is validated exactly as given.
 
 ### Example: Detecting an OCR Error
