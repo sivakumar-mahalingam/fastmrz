@@ -10,6 +10,7 @@
 [![Known Vulnerabilities](https://img.shields.io/badge/Snyk_security-monitored-blue)](https://security.snyk.io/package/pip/fastmrz)
 [![llms.txt](https://img.shields.io/badge/llms.txt-%E2%9C%93-blue)](https://context7.com/sivakumar-mahalingam/fastmrz/llms.txt)
 [![CodeFactor](https://www.codefactor.io/repository/github/sivakumar-mahalingam/fastmrz/badge)](https://www.codefactor.io/repository/github/sivakumar-mahalingam/fastmrz)
+[![Tests](https://github.com/sivakumar-mahalingam/fastmrz/actions/workflows/tests.yml/badge.svg)](https://github.com/sivakumar-mahalingam/fastmrz/actions/workflows/tests.yml)
 [![CodeQL](https://github.com/sivakumar-mahalingam/fastmrz/actions/workflows/codeql.yml/badge.svg)](https://github.com/sivakumar-mahalingam/fastmrz/actions/workflows/codeql.yml)
 [![Documentation](https://img.shields.io/readthedocs/fastmrz?logo=readthedocs&logoColor=959DA5)](https://fastmrz.readthedocs.io/en/latest/)
 
