@@ -192,6 +192,13 @@ if result["status"] == "FAILURE":
     print(f"Validation failed: {result['status_message']}")
 ```
 
+`status_message` names the first failing check only. The result of every check digit is in the `*_check` keys:
+
+```python
+failed = [k for k, v in result.items() if k.endswith("_check") and v == "FAIL"]
+# e.g. ["birth_date_check", "final_check"]
+```
+
 ### Possible Validation Errors
 
 | Error Message | Meaning |
@@ -225,7 +232,8 @@ result = fast_mrz.get_details("passport.jpg", include_checkdigit=False)
 # Output will not contain *_checkdigit fields
 ```
 
-Note: This only removes check digit **fields** from the output. Validation still occurs internally.
+Note: This only removes check digit **fields** from the output. Validation still occurs, and the `*_check`
+keys with each check's result are still included.
 
 ---
 

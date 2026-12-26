@@ -232,7 +232,6 @@ Based on the project's TODO list, here are some areas where contributions are es
 
 ### Low Priority
 
-- **Complete Check Digit Reporting**: Report all check digit statuses
 - **Performance Optimization**: Improve processing speed
 - **Additional Language Support**: Support non-Latin MRZ characters
 

@@ -20,6 +20,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   issuing state is not aligned with the nationality, so a misread field gives `status: "FAILURE"` instead of a
   guessed value. Line length and the character type of each position are still enforced. A strict read that fails
   a check tries more detector settings before giving up, so it can take longer than a default read (#55)
+- `*_check` keys in the `get_details` result (`document_number_check`, `birth_date_check`, `expiry_date_check`,
+  `optional_data_check` for TD3, `final_check` for TD1/TD2/TD3), each `"PASS"` or `"FAIL"`, so every failing check
+  digit can be seen, not only the first one in `status_message`. They come after the existing keys, which are
+  unchanged (#58)
 - Documentation is published on Read the Docs at https://fastmrz.readthedocs.io/, linked from the README badge and
   the `Documentation` project URL on PyPI
 
@@ -36,7 +40,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Text image enhancement model
 - `generate_mrz` function to create MRZ from structured data
 - Face image extraction from documents
-- Complete check digit status reporting
 
 ---
 

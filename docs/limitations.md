@@ -124,7 +124,6 @@ These limitations of 2.x no longer apply:
 - [ ] Text image enhancement model
 - [ ] `generate_mrz` function
 - [ ] Face image extraction
-- [ ] Complete check digit status reporting
 
 ---
 
