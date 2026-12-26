@@ -3,7 +3,7 @@ import re
 import unicodedata
 from datetime import date
 
-from .parser import FORMATS, check_digit
+from .parser import FORMATS, ICAO_FORMATS, check_digit
 
 __all__ = ["generate_mrz"]
 
@@ -139,8 +139,8 @@ def generate_mrz(
             longer than the format allows.
     """
     mrz_type = str(mrz_type).upper()
-    if mrz_type not in FORMATS:
-        raise ValueError("mrz_type must be one of %s: %r" % (", ".join(sorted(FORMATS)), mrz_type))
+    if mrz_type not in ICAO_FORMATS:
+        raise ValueError("mrz_type must be one of %s: %r" % (", ".join(sorted(ICAO_FORMATS)), mrz_type))
     n_lines, width = FORMATS[mrz_type]
 
     doc = _code(document_code, "document_code", 2)

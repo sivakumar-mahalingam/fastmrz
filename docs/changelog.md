@@ -28,6 +28,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the `Documentation` project URL on PyPI
 - `generate_mrz()` builds the MRZ of a TD1, TD2, TD3, MRVA or MRVB document from its fields, with every check digit
   computed. Its arguments match the keys of the `get_details` result, so the two round-trip (#59)
+- French national identity card (1995-2021) as `mrz_type: "FRA_ID"`: a 2 x 36 MRZ with a national, non-ICAO layout
+  that was read as TD2 and failed. Its check digits are validated and used by the repair step; the result has the
+  TD2 keys (`nationality_code`, `expiry_date` and `optional_data` are `""`) plus `issue_date` and
+  `administrative_code`. National layouts are added as entries in the parser's format tables (#61)
 
 ### Changed
 

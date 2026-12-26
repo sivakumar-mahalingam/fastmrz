@@ -1,6 +1,7 @@
 # Supported Document Types
 
-FastMRZ supports all major ICAO Doc 9303 machine-readable document formats.
+FastMRZ supports all major ICAO Doc 9303 machine-readable document formats, and the national layout of the French
+identity card (1995-2021).
 
 ---
 
@@ -204,24 +205,68 @@ Similar to TD2 but identified by the last character being `<` (filler).
 - Optional data spans chars 29-36 (8 characters)
 - No final composite check digit validation
 
+### FRA_ID - French National Identity Card (1995-2021)
+
+**Format:** 2 lines of 36 characters each (TD2 size), **national layout** (not ICAO Doc 9303)
+
+**Common Use Cases:**
+- French national identity cards issued until August 2021. They stay valid for years, so they are still common.
+  The current French ID card (since 2021) is a standard TD1 card.
+
+**Structure:**
+
+```
+Line 1: IDFRADUMONT<<<<<<<<<<<<<<<<<<<750123
+        ID FRA |-------- surname --------|dpt|off
+
+Line 2: 9409751234008MARIE<<ANNE<<<8512316F4
+        |card number|C|-given names-|birth|C|S|C
+```
+
+| Position | Field | Output key |
+|---|---|---|
+| Line 1, 1-2 | Document code `ID` | `document_code` |
+| Line 1, 3-5 | Issuing state `FRA` | `issuer_code` |
+| Line 1, 6-30 | Surname (25 characters) | `surname` |
+| Line 1, 31-36 | Department (3) and issuing office (3) | `administrative_code` |
+| Line 2, 1-12 | Card number: year and month of issue (`YYMM`), department (3), number (5) | `document_number`; `issue_date` as `YYYY-MM` |
+| Line 2, 13 | Card number check digit | `document_number_checkdigit` |
+| Line 2, 14-27 | Given names (14 characters, separated by `<<`) | `given_name` |
+| Line 2, 28-33 | Date of birth (YYMMDD) | `birth_date` |
+| Line 2, 34 | Date of birth check digit | `birth_date_checkdigit` |
+| Line 2, 35 | Sex | `sex` |
+| Line 2, 36 | Final check digit over all of line 1 and line 2 positions 1-35 | `final_checkdigit` |
+
+The result has the same keys as a TD2 result, in the same order. The card's MRZ has no nationality, expiry date or
+optional data, so `nationality_code`, `expiry_date`, `expiry_date_checkdigit` and `optional_data` are `""`. It
+adds `issue_date` and `administrative_code`. The check results are `document_number_check`, `birth_date_check` and
+`final_check`.
+
+**Detection:** a 2 x 36 MRZ whose line 1 starts with `IDFRA`. If such an MRZ passes every ICAO TD2 check but not
+the French checks, it is read as TD2.
+
+**Not supported:** `generate_mrz` only builds ICAO formats.
+
 ---
 
 ## Document Type Detection
 
 FastMRZ automatically detects the document type based on:
 
-1. **Number of lines**: 2 lines = TD2/TD3/MRVA/MRVB, 3 lines = TD1
-2. **Characters per line**: 30 = TD1, 36 = TD2/MRVB, 44 = TD3/MRVA
-3. **Last character**: `<` = MRVA/MRVB (visa), otherwise = TD2/TD3
+1. **Number of lines**: 2 lines = TD2/TD3/MRVA/MRVB/FRA_ID, 3 lines = TD1
+2. **Characters per line**: 30 = TD1, 36 = TD2/MRVB/FRA_ID, 44 = TD3/MRVA
+3. **Document code**: starts with `V` = MRVA/MRVB (visa), otherwise TD2/TD3
+4. **National layout**: 2 x 36 starting with `IDFRA` = FRA_ID (unless it is a valid ICAO TD2)
 
 ```python
-if len(mrz_lines) == 2:
-    if mrz_lines[1][-1] == "<":
-        mrz_type = "MRVB" if len(mrz_lines[0]) == 36 else "MRVA"
-    else:
-        mrz_type = "TD2" if len(mrz_lines[0]) == 36 else "TD3"
-else:
+if len(lines) == 3:
     mrz_type = "TD1"
+elif len(lines[0]) == 44:
+    mrz_type = "MRVA" if lines[0][0] == "V" else "TD3"
+elif lines[0].startswith("IDFRA") and is_french_id(lines):
+    mrz_type = "FRA_ID"
+else:
+    mrz_type = "MRVB" if lines[0][0] == "V" else "TD2"
 ```
 
 ---

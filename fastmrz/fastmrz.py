@@ -45,7 +45,8 @@ class MRZReading:
     of the image.
 
     Attributes:
-        mrz_type: ``"TD1"``, ``"TD2"``, ``"TD3"``, ``"MRVA"`` or ``"MRVB"``.
+        mrz_type: ``"TD1"``, ``"TD2"``, ``"TD3"``, ``"MRVA"``, ``"MRVB"`` or ``"FRA_ID"``
+            (French ID card 1995-2021).
         lines: The MRZ lines, top line first, as returned by ``get_details``
             with ``ignore_parse=True``.
         quads: One quad per line, top line first, each ``(TL, TR, BR, BL)``.

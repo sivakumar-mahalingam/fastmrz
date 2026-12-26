@@ -93,7 +93,7 @@ Greedy CTC decoding returns, for each line, the text, a probability vector for e
 
 `parser.repair()` turns the raw recognition into a well-formed MRZ:
 
-- **Format fit:** the line count and length decide the format (TD1 3x30, TD2/MRV-B 2x36, TD3/MRV-A 2x44), and lines are fitted to that length.
+- **Format fit:** the line count and length decide the format (TD1 3x30, TD2/MRV-B/FRA_ID 2x36, TD3/MRV-A 2x44), and lines are fitted to that length.
 - **Positional character sets:** positions that must be digits (dates, check digits) or letters (country codes) are forced to the most probable character of the right class.
 - **Issuer correction:** an issuing-state code that differs from the nationality by one or two letters the recogniser also considered is corrected.
 - **Check-digit guided fixes:** when a check digit fails, at most two substitutions among the recogniser's own second choices are tried. As a last resort only the check digits themselves are re-read, and the result is accepted only if every check then passes.
@@ -124,6 +124,7 @@ The selected lines are parsed according to ICAO Doc 9303:
 | **MRVB** | 2 lines, 36 chars each, document code starts with `V` |
 | **TD3** | 2 lines, 44 chars each, document code does not start with `V` |
 | **MRVA** | 2 lines, 44 chars each, document code starts with `V` |
+| **FRA_ID** | 2 lines, 36 chars each, line 1 starts with `IDFRA` (French ID card 1995-2021, national layout), unless it is a valid ICAO TD2 |
 
 TD1 document numbers longer than 9 characters, which continue in the optional data field, are joined back together.
 
