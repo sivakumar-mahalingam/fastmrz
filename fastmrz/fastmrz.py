@@ -1,7 +1,9 @@
 """FastMRZ: locate, read and validate the Machine Readable Zone of travel documents."""
 from __future__ import annotations
 
+import asyncio
 import base64
+import functools
 import os
 import warnings
 from concurrent.futures import ThreadPoolExecutor
@@ -23,6 +25,14 @@ InputType = Literal["imagepath", "numpy", "base64", "bytes", "pdf", "text"]
 InputData = Union[str, "os.PathLike[str]", bytes, bytearray, np.ndarray]
 #: Parsed result: every value is a string (dates are ``YYYY-MM-DD``).
 MRZDetails = Dict[str, str]
+
+async def _in_thread(func, *args, **kwargs):
+    """Run a blocking call in the event loop's default thread pool and await its result."""
+    if hasattr(asyncio, "to_thread"):     # Python 3.9+
+        return await asyncio.to_thread(func, *args, **kwargs)
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(None, functools.partial(func, *args, **kwargs))
+
 
 #: A point ``(x, y)`` in image pixels.
 Point = Tuple[float, float]
@@ -517,6 +527,64 @@ class FastMRZ:
         if reading is None:
             return None
         return np.vstack([warp_line(gray, q, LINE_W, LINE_H, flip=reading.flip) for q in reading.quads])
+
+    # Async variants: each runs the synchronous method above in the event loop's default thread
+    # pool, so the loop stays free while an image is read. Results are identical.
+
+    async def read_async(self, input_data: InputData, input_type: InputType = "imagepath", *,
+                         strict: bool = False) -> Optional[MRZReading]:
+        """Async variant of :meth:`read`: same arguments, result and exceptions."""
+        return await _in_thread(self.read, input_data, input_type, strict=strict)
+
+    @overload
+    async def get_details_async(self, input_data: InputData, input_type: InputType = ...,
+                                ignore_parse: Literal[False] = ..., include_checkdigit: bool = ..., *,
+                                strict: bool = ...) -> MRZDetails: ...
+
+    @overload
+    async def get_details_async(self, input_data: InputData, input_type: InputType,
+                                ignore_parse: Literal[True], include_checkdigit: bool = ..., *,
+                                strict: bool = ...) -> str: ...
+
+    @overload
+    async def get_details_async(self, input_data: InputData, input_type: InputType = ..., *,
+                                ignore_parse: Literal[True], include_checkdigit: bool = ...,
+                                strict: bool = ...) -> str: ...
+
+    @overload
+    async def get_details_async(self, input_data: InputData, input_type: InputType = ...,
+                                ignore_parse: bool = ..., include_checkdigit: bool = ..., *,
+                                strict: bool = ...) -> Union[MRZDetails, str]: ...
+
+    async def get_details_async(self, input_data: InputData, input_type: InputType = "imagepath",
+                                ignore_parse: bool = False, include_checkdigit: bool = True, *,
+                                strict: bool = False) -> Union[MRZDetails, str]:
+        """Async variant of :meth:`get_details`: same arguments, result and exceptions.
+
+        The read runs in the event loop's default thread pool, so other requests are
+        served meanwhile. Cancelling the awaiting task does not stop a read that has
+        already started; its result is discarded.
+        """
+        return await _in_thread(self.get_details, input_data, input_type, ignore_parse, include_checkdigit,
+                                strict=strict)
+
+    async def get_details_batch_async(self, inputs: Iterable[InputData], input_type: InputType = "imagepath",
+                                      ignore_parse: bool = False, include_checkdigit: bool = True,
+                                      workers: Optional[int] = None, *,
+                                      strict: bool = False) -> List[Union[MRZDetails, str]]:
+        """Async variant of :meth:`get_details_batch`: same arguments and result.
+
+        The batch runs in one thread of the event loop's default pool and reads the
+        documents with its own ``workers`` threads, as the synchronous method does.
+        """
+        inputs = list(inputs)    # a generator is consumed here, not in another thread
+        return await _in_thread(self.get_details_batch, inputs, input_type, ignore_parse, include_checkdigit,
+                                workers, strict=strict)
+
+    async def get_mrz_image_async(self, input_data: InputData, input_type: InputType = "imagepath", *,
+                                  strict: bool = False) -> Optional[np.ndarray]:
+        """Async variant of :meth:`get_mrz_image`: same arguments, result and exceptions."""
+        return await _in_thread(self.get_mrz_image, input_data, input_type, strict=strict)
 
     def validate_mrz(self, mrz_text: str) -> Dict[str, Union[bool, str]]:
         """Check the format and every check digit of an MRZ string.

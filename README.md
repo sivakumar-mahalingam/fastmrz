@@ -82,6 +82,7 @@ details = fast_mrz.get_details("data/td3.jpg")
 - **All standard formats:** TD1, TD2, TD3 (passports), MRV-A and MRV-B (visas), plus the French ID card (1995-2021).
 - **Flexible input:** image path, NumPy array, Base64, encoded bytes, PDF, or MRZ text.
 - **Batch processing:** `get_details_batch` reads many documents in parallel; one unreadable file never stops the batch.
+- **Async API:** `get_details_async` and friends for FastAPI, aiohttp and other async services.
 - **Typed API:** ships with `py.typed` and exported `MRZDetails`, `InputType` and `InputData` types.
 
 ## Identity verification use cases
@@ -201,12 +202,18 @@ Inputs that cannot be read at all (missing file, undecodable image, invalid Base
 | `read(input_data, input_type="imagepath", *, strict=False)` | `MRZReading` (lines, per-line quads, character pitch, confidence, page) or `None` | `ValueError` if the input can't be read or `input_type="text"` |
 | `get_mrz_image(input_data, input_type="imagepath", *, strict=False)` | `numpy.ndarray` (grey `uint8`, 32 x 640 per MRZ line) or `None` | `ValueError` if the input can't be read |
 | `validate_mrz(mrz_text)` | `{"is_valid": bool, "status_message": str}` | - |
+| `get_details_async`, `get_details_batch_async`, `read_async`, `get_mrz_image_async` | Same as the method without `_async`, awaited | Same as the method without `_async` |
 | `generate_mrz(mrz_type, *, document_code, issuer_code, surname, ..., document_number, ...)` (module function) | MRZ text with every check digit computed | `ValueError` for a missing, invalid or too long field |
 
 `strict=True` returns the MRZ as read: failing check digits give `status: "FAILURE"` instead of being repaired with
 the recogniser's second-choice characters, and the issuing state is not aligned with the nationality. Use it when a
 wrong value is worse than no value. See
 [strict mode](https://fastmrz.readthedocs.io/en/latest/api-reference/#strict-mode).
+
+The `_async` methods run the synchronous method in the event loop's thread pool, so async web services (FastAPI,
+aiohttp) stay responsive while an image is read:
+`result = await fast_mrz.get_details_async(data, input_type="bytes")`. See
+[async methods](https://fastmrz.readthedocs.io/en/latest/api-reference/#async-methods).
 
 `workers` defaults to the number of CPUs, capped at 8. Expect roughly 1.5x the throughput of a plain loop on a
 4-core CPU, since OpenCV already parallelises work within each image.

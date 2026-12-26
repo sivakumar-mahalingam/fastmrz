@@ -32,6 +32,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   that was read as TD2 and failed. Its check digits are validated and used by the repair step; the result has the
   TD2 keys (`nationality_code`, `expiry_date` and `optional_data` are `""`) plus `issue_date` and
   `administrative_code`. National layouts are added as entries in the parser's format tables (#61)
+- Async methods `get_details_async`, `get_details_batch_async`, `read_async` and `get_mrz_image_async` for async
+  web services (FastAPI, aiohttp). Each runs the synchronous method in the event loop's default thread pool, so the
+  loop is not blocked during a read; arguments, results and exceptions are the same. No new dependency (#62)
 
 ### Changed
 
