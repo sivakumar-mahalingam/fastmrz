@@ -122,7 +122,6 @@ These limitations of 2.x no longer apply:
 
 - [ ] Image enhancement model parameter
 - [ ] Text image enhancement model
-- [ ] `generate_mrz` function
 - [ ] Face image extraction
 
 ---

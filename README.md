@@ -147,6 +147,12 @@ results = fast_mrz.get_details_batch(["a.jpg", "b.jpg", "c.jpg"])
 # Validate MRZ text
 fast_mrz.validate_mrz(text)   # {"is_valid": True, "status_message": "The given mrz is valid"}
 
+# Build an MRZ from fields (check digits computed)
+from fastmrz import generate_mrz
+mrz = generate_mrz("TD3", document_code="P", issuer_code="UTO", surname="Eriksson", given_name="Anna Maria",
+                   document_number="L898902C3", nationality_code="UTO", birth_date="1974-08-12", sex="F",
+                   expiry_date="2012-04-15", optional_data="ZE184226B")
+
 # Rectified MRZ crop, e.g. for display or auditing
 strip = fast_mrz.get_mrz_image("data/td3.jpg")
 
@@ -189,6 +195,7 @@ Inputs that cannot be read at all (missing file, undecodable image, invalid Base
 | `read(input_data, input_type="imagepath", *, strict=False)` | `MRZReading` (lines, per-line quads, character pitch, confidence, page) or `None` | `ValueError` if the input can't be read or `input_type="text"` |
 | `get_mrz_image(input_data, input_type="imagepath", *, strict=False)` | `numpy.ndarray` (grey `uint8`, 32 x 640 per MRZ line) or `None` | `ValueError` if the input can't be read |
 | `validate_mrz(mrz_text)` | `{"is_valid": bool, "status_message": str}` | - |
+| `generate_mrz(mrz_type, *, document_code, issuer_code, surname, ..., document_number, ...)` (module function) | MRZ text with every check digit computed | `ValueError` for a missing, invalid or too long field |
 
 `strict=True` returns the MRZ as read: failing check digits give `status: "FAILURE"` instead of being repaired with
 the recogniser's second-choice characters, and the issuing state is not aligned with the nationality. Use it when a
@@ -319,7 +326,6 @@ The full documentation is published at [fastmrz.readthedocs.io](https://fastmrz.
 ## Roadmap
 
 - Face image extraction
-- `generate_mrz` to build an MRZ from structured data
 
 Suggestions are welcome: open a [feature request](https://github.com/sivakumar-mahalingam/fastmrz/issues/new/choose).
 
