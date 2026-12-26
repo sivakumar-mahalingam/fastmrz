@@ -37,6 +37,15 @@ CHN = {
 
 fast_mrz = FastMRZ()
 
+try:
+    import pymupdf
+except ImportError:
+    try:
+        import fitz as pymupdf    # PyMuPDF < 1.24 only provides the "fitz" name
+    except ImportError:
+        pymupdf = None            # PDF support is optional: pip install "fastmrz[pdf]"
+needs_pymupdf = unittest.skipIf(pymupdf is None, 'PyMuPDF is not installed (pip install "fastmrz[pdf]")')
+
 
 class TestImages(unittest.TestCase):
     def check(self, name, expected, mrz_type):
@@ -133,11 +142,16 @@ class TestImages(unittest.TestCase):
         gray = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
         self.assertEqual(fast_mrz.get_details(gray, input_type="numpy", ignore_parse=True), UK)
 
+    def test_pdf_without_pymupdf(self):
+        # PyMuPDF is optional: without it PDF input raises a ValueError that says how to install it
+        with mock.patch.dict("sys.modules", {"pymupdf": None, "fitz": None}):
+            with self.assertRaisesRegex(ValueError, r'pip install "fastmrz\[pdf\]"'):
+                fast_mrz.get_details(b"%PDF-1.4", input_type="pdf")
+            result = fast_mrz.get_details_batch([b"%PDF-1.4"], input_type="pdf", workers=1)[0]
+            self.assertEqual(result["status"], "FAILURE")
+
+    @needs_pymupdf
     def test_pdf_input(self):
-        try:
-            import pymupdf
-        except ImportError:
-            import fitz as pymupdf    # PyMuPDF < 1.24 only provides the "fitz" name
         path = DATA_DIR / "passport_uk.jpg"
         doc = pymupdf.open()
         blank = doc.new_page()
@@ -283,11 +297,8 @@ class TestRead(unittest.TestCase):
                              input_type="numpy").char_pitch_px
         self.assertAlmostEqual(half / full, 0.5, delta=0.01)
 
+    @needs_pymupdf
     def test_read_pdf(self):
-        try:
-            import pymupdf
-        except ImportError:
-            import fitz as pymupdf    # PyMuPDF < 1.24 only provides the "fitz" name
         doc = pymupdf.open()
         doc.new_page().insert_text((72, 72), "cover page")
         page = doc.new_page(width=600, height=420)

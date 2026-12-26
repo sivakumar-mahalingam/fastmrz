@@ -114,9 +114,15 @@ pip install .
 | Python | 3.8 or newer | 3.8, 3.9, 3.10, 3.11, 3.12, 3.13 |
 | numpy | any version that matches your OpenCV | 1.24.4 to 2.5.5 |
 | opencv-python-headless | 4.8 or newer | 4.8.1, 5.0.0, 5.1.0 |
-| PyMuPDF | 1.23 or newer, except 1.26.5 and 1.26.6 (security advisory) | 1.23.26, 1.24.11, 1.26.4, 2.1 |
+| PyMuPDF (optional, PDF input) | 1.23 or newer, except 1.26.5 and 1.26.6 (security advisory) | 1.23.26, 1.24.11, 1.26.4, 2.1 |
 
-All dependencies are installed automatically by pip. PDF support is included by default.
+All required dependencies are installed automatically by pip. PDF input (`input_type="pdf"`) needs the `pdf` extra:
+
+```bash
+pip install "fastmrz[pdf]"
+```
+
+PyMuPDF is licensed under AGPL-3.0 (or a commercial licence from Artifex), which is why it is not installed by default.
 
 > **Upgrading from 2.x:** the public API is unchanged. Tesseract and `mrz.traineddata` are no longer used, and
 > `tesseract_path` / `tessdata_path` are ignored (they raise a `FutureWarning`). See the
@@ -349,4 +355,8 @@ Do not include identity documents or other sensitive data.
 
 ## License
 
-FastMRZ is licensed under the [Apache License 2.0](LICENSE).
+FastMRZ is licensed under the [Apache License 2.0](LICENSE). This includes the bundled recogniser model
+(`fastmrz/model/mrz_rec.onnx`), which was trained on synthetic MRZ data only, with no real identity documents.
+
+The optional PDF dependency, [PyMuPDF](https://pymupdf.readthedocs.io/), is AGPL-3.0 licensed and is only installed
+with `pip install "fastmrz[pdf]"`.

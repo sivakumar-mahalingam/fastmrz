@@ -222,7 +222,7 @@ class FastMRZ:
             try:
                 import fitz as pymupdf    # PyMuPDF < 1.24 only provides the "fitz" name
             except ImportError:
-                raise ValueError("PDF input needs PyMuPDF: pip install pymupdf")
+                raise ValueError('PDF input needs PyMuPDF: pip install "fastmrz[pdf]"')
         try:
             if isinstance(input_data, (bytes, bytearray)):
                 doc = pymupdf.open(stream=bytes(input_data), filetype="pdf")

@@ -25,4 +25,4 @@ You can expect an acknowledgement within 7 days and a status update within 30 da
 
 In scope: vulnerabilities in the `fastmrz` package, for example crashes or resource exhaustion triggered by crafted input images or PDFs, unsafe handling of file paths, or loading of untrusted model files.
 
-Out of scope: vulnerabilities in third-party dependencies (`numpy`, `opencv-python-headless`, `PyMuPDF`). Please report those to the respective projects.
+Out of scope: vulnerabilities in third-party dependencies (`numpy`, `opencv-python-headless`, `PyMuPDF`, optional). Please report those to the respective projects.

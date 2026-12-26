@@ -27,6 +27,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `get_details` and `get_mrz_image` share the MRZ search with `read`. `get_mrz_image(..., input_type="text")` now
   raises a `ValueError` that says text input is not supported, instead of "Unsupported input_type"
+- **PDF support is optional again.** PyMuPDF (AGPL-3.0) is no longer installed by default, so a plain
+  `pip install fastmrz` only pulls Apache/BSD-licensed packages. Install `pip install "fastmrz[pdf]"` for
+  `input_type="pdf"`; without it PDF input raises `ValueError('PDF input needs PyMuPDF: pip install "fastmrz[pdf]"')`.
+  The README and docs state that the bundled model `mrz_rec.onnx` is Apache-2.0 and was trained on synthetic data
+  only (#63)
 
 ### Planned
 

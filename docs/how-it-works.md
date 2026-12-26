@@ -83,7 +83,8 @@ The strips are contrast-stretched and passed in a single batch to the recogniser
 
 - **Architecture:** fully convolutional network with a CTC output over the 37 MRZ characters (`0-9`, `A-Z`, `<`)
 - **Size:** 2.5 MB, run through OpenCV's DNN module, so no extra ML runtime is needed
-- **Data:** trained on synthetically generated MRZ lines
+- **Data:** trained on synthetically generated MRZ lines only; no real passports, ID cards or other personal data were used
+- **Licence:** Apache-2.0, the same as the rest of FastMRZ
 
 Greedy CTC decoding returns, for each line, the text, a probability vector for every character, and a confidence score. Those per-character alternatives drive the repair step.
 
@@ -195,7 +196,7 @@ Inputs that cannot be read at all (missing file, undecodable image, bad base64, 
 - **Model loading:** the ONNX model is read once in `FastMRZ()`. Each thread gets its own OpenCV network, so one instance can be shared across threads.
 - **Speed:** about 0.11 s per image on average on a CPU. Most images are settled by the first detector stage.
 - **Batching:** `get_details_batch` processes inputs on a thread pool (up to 8 workers by default).
-- **Minimal dependencies:** only `numpy`, `opencv-python-headless` and `pymupdf` (for PDFs).
+- **Minimal dependencies:** only `numpy` and `opencv-python-headless`; `pymupdf` for PDF input is optional (`pip install "fastmrz[pdf]"`).
 
 ---
 

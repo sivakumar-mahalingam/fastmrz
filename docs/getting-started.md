@@ -11,7 +11,7 @@ This guide covers installing FastMRZ and checking that it works.
 | Python | 3.8 or newer | 3.8, 3.9, 3.10, 3.11, 3.12, 3.13 |
 | numpy | any version that matches your OpenCV | 1.24.4 to 2.5.5 |
 | opencv-python-headless | 4.8 or newer | 4.8.1, 5.0.0, 5.1.0 |
-| PyMuPDF (PDF input) | 1.23 or newer, except 1.26.5 and 1.26.6 (security advisory) | 1.23.26, 1.24.11, 1.26.4, 2.1 |
+| PyMuPDF (optional, PDF input) | 1.23 or newer, except 1.26.5 and 1.26.6 (security advisory) | 1.23.26, 1.24.11, 1.26.4, 2.1 |
 
 FastMRZ is pure Python. It needs no system packages, no PyTorch and no GPU: the MRZ recogniser is a 2.5 MB ONNX model that ships inside the package and runs through OpenCV.
 
@@ -44,7 +44,13 @@ FastMRZ is pure Python. It needs no system packages, no PyTorch and no GPU: the 
 
 ### PDF input
 
-PDF input (`input_type="pdf"`) works out of the box: [PyMuPDF](https://pymupdf.readthedocs.io/) is installed with FastMRZ. The former `fastmrz[pdf]` extra is still accepted but no longer needed.
+PDF input (`input_type="pdf"`) needs [PyMuPDF](https://pymupdf.readthedocs.io/), installed with the `pdf` extra:
+
+```bash
+pip install "fastmrz[pdf]"
+```
+
+PyMuPDF is licensed under AGPL-3.0 (or a commercial licence from Artifex), which is why it is not installed by default. Without it every other input type works, and PDF input raises `ValueError('PDF input needs PyMuPDF: pip install "fastmrz[pdf]"')`.
 
 ---
 
@@ -115,9 +121,9 @@ fast_mrz = FastMRZ()
 |---------|---------|---------|
 | `numpy` | any matching OpenCV | Image arrays |
 | `opencv-python-headless` | >= 4.8 | Image processing, MRZ detection, ONNX inference (`cv2.dnn`) |
-| `pymupdf` | >= 1.23, != 1.26.5, != 1.26.6 | PDF rendering for `input_type="pdf"` |
+| `pymupdf` (optional, `pdf` extra) | >= 1.23, != 1.26.5, != 1.26.6 | PDF rendering for `input_type="pdf"` |
 
-The required packages are installed automatically by pip.
+The required packages are installed automatically by pip; `pymupdf` only with `pip install "fastmrz[pdf]"`.
 
 ---
 

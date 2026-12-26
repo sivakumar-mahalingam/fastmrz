@@ -191,7 +191,13 @@ with open("passport.jpg", "rb") as f:
 
 Pass a PDF path or the PDF bytes. Up to the first 10 pages are rendered at 200 dpi, and the first page with an MRZ is used.
 
-PDF rendering uses [PyMuPDF](https://pymupdf.readthedocs.io/), which is installed with FastMRZ.
+PDF rendering uses [PyMuPDF](https://pymupdf.readthedocs.io/), which is optional. Install it with the `pdf` extra:
+
+```bash
+pip install "fastmrz[pdf]"
+```
+
+PyMuPDF is licensed under AGPL-3.0 (or a commercial licence from Artifex), which is why it is not installed by default.
 
 ```python
 from fastmrz import FastMRZ
@@ -204,7 +210,7 @@ with open("scan.pdf", "rb") as f:
     result = fast_mrz.get_details(f.read(), input_type="pdf")
 ```
 
-If PyMuPDF has been uninstalled, `ValueError("PDF input needs PyMuPDF: pip install pymupdf")` is raised.
+Without PyMuPDF, `ValueError('PDF input needs PyMuPDF: pip install "fastmrz[pdf]"')` is raised.
 
 ---
 
@@ -264,7 +270,7 @@ Inputs that cannot be read raise `ValueError` before any processing:
 | `numpy` | Non-empty `ndarray` with 1, 3 or 4 channels | `Input is not a valid NumPy array.` / `Input is not a valid image.` |
 | `base64` | Valid Base64 that decodes to an image | `Input is not a valid base64 string.` / `Input is not a valid image.` |
 | `bytes` | Decodes to an image | `Input is not a valid image.` |
-| `pdf` | Valid PDF | `Input is not a valid PDF.` / `PDF input needs PyMuPDF: pip install pymupdf` |
+| `pdf` | Valid PDF | `Input is not a valid PDF.` / `PDF input needs PyMuPDF: pip install "fastmrz[pdf]"` |
 | `text` | None at input stage | Format and checksums are reported in `status_message` |
 
 `get_details_batch()` does not raise for unreadable inputs: their entries become `{"status": "FAILURE", "status_message": <message>}`.
