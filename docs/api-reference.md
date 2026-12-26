@@ -364,7 +364,8 @@ All values are strings. Check-digit keys are left out with `include_checkdigit=F
 
 Each check digit also has a `*_check` key with `"PASS"` or `"FAIL"`. These keys come after the other keys and are
 always included (also with `include_checkdigit=False` and for `input_type="text"`), so every failing check can be seen,
-not only the first one named in `status_message`. They are absent only when no MRZ was parsed (`"No MRZ detected"`).
+not only the first one named in `status_message`. They are absent only when the text could not be parsed as an MRZ (`"No MRZ detected"`, or `"Invalid MRZ format"`
+for wrong line lengths or characters).
 
 | Key | Formats |
 |---|---|

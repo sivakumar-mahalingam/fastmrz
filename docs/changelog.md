@@ -40,7 +40,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Text image enhancement model
 - `generate_mrz` function to create MRZ from structured data
 - Face image extraction from documents
-- Complete check digit status reporting
 
 ---
 

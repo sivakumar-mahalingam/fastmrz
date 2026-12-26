@@ -319,7 +319,6 @@ The full documentation is published at [fastmrz.readthedocs.io](https://fastmrz.
 ## Roadmap
 
 - Face image extraction
-- Per-field check digit status
 - `generate_mrz` to build an MRZ from structured data
 
 Suggestions are welcome: open a [feature request](https://github.com/sivakumar-mahalingam/fastmrz/issues/new/choose).
