@@ -19,8 +19,13 @@ _CLASSES = {
     "S": set("MFX<"),                # sex
 }
 
-# line length -> (number of lines)
-FORMATS = {"TD1": (3, 30), "TD2": (2, 36), "TD3": (2, 44), "MRVA": (2, 44), "MRVB": (2, 36)}
+# mrz_type -> (number of lines, line length)
+FORMATS = {"TD1": (3, 30), "TD2": (2, 36), "TD3": (2, 44), "MRVA": (2, 44), "MRVB": (2, 36),
+           # national layouts: same size as an ICAO format, different fields (see _NATIONAL)
+           "FRA_ID": (2, 36)}
+
+# ICAO Doc 9303 formats; the others in FORMATS are national layouts
+ICAO_FORMATS = ("TD1", "TD2", "TD3", "MRVA", "MRVB")
 
 
 def _mask(spec):
@@ -39,6 +44,10 @@ _MASKS = {
     "TD1": [_mask([("A", 1), ("a", 4), ("X", 9), ("n", 1), ("X", 15)]),
             _mask([("n", 6), ("n", 1), ("S", 1), ("n", 6), ("n", 1), ("a", 3), ("X", 11), ("N", 1)]),
             _mask([("a", 30)])],
+    # French national identity card 1995-2021: ID FRA, surname (25), department (3), office (3) /
+    # card number (issue YYMM, department, 5 digits), check, given names (14), birth date, check, sex, final check
+    "FRA_ID": [_mask([("A", 2), ("A", 3), ("a", 25), ("X", 6)]),
+               _mask([("N", 4), ("X", 3), ("N", 5), ("N", 1), ("a", 14), ("n", 6), ("n", 1), ("S", 1), ("N", 1)])],
 }
 
 # (name, line, start, end, check line, check pos)
@@ -49,6 +58,7 @@ _CHECKS = {
     "TD2": [("document_number", 1, 0, 9, 1, 9), ("birth_date", 1, 13, 19, 1, 19), ("expiry_date", 1, 21, 27, 1, 27)],
     "MRVB": [("document_number", 1, 0, 9, 1, 9), ("birth_date", 1, 13, 19, 1, 19), ("expiry_date", 1, 21, 27, 1, 27)],
     "TD1": [("document_number", 0, 5, 14, 0, 14), ("birth_date", 1, 0, 6, 1, 6), ("expiry_date", 1, 8, 14, 1, 14)],
+    "FRA_ID": [("document_number", 1, 0, 12, 1, 12), ("birth_date", 1, 27, 33, 1, 33)],
 }
 
 # composite check digit: list of (line, start, end) and the (line, pos) of the digit
@@ -56,6 +66,7 @@ _COMPOSITE = {
     "TD3": ([(1, 0, 10), (1, 13, 20), (1, 21, 43)], (1, 43)),
     "TD2": ([(1, 0, 10), (1, 13, 20), (1, 21, 35)], (1, 35)),
     "TD1": ([(0, 5, 30), (1, 0, 7), (1, 8, 15), (1, 18, 29)], (1, 29)),
+    "FRA_ID": ([(0, 0, 36), (1, 0, 35)], (1, 35)),
 }
 
 _MESSAGES = {
@@ -102,8 +113,17 @@ def detect_type(lines):
         if len(lines[0]) == 44:
             return "MRVA" if visa else "TD3"
         if len(lines[0]) == 36:
+            if lines[0].startswith("IDFRA") and _is_french_id(lines):
+                return "FRA_ID"
             return "MRVB" if visa else "TD2"
     return None
+
+
+def _is_french_id(lines):
+    """A 2 x 36 MRZ starting with ``IDFRA`` is the French ID card, unless it is a valid ICAO TD2."""
+    if all(check_status("FRA_ID", lines).values()):
+        return True
+    return not all(check_status("TD2", lines).values())
 
 
 def _composite_text(mrz_type, lines):
@@ -188,18 +208,22 @@ _COUNTRY_CODES = frozenset((
     " RKS ANT NTZ YUG SCG CSK DDR ZAR TMP BUR UTO"
 ).split())
 
-# where the issuing state and nationality codes sit: (line, start)
+# where the issuing state and nationality codes sit: (line, start); None when the format has none
 _CODE_POS = {
     "TD3": ((0, 2), (1, 10)), "MRVA": ((0, 2), (1, 10)),
     "TD2": ((0, 2), (1, 10)), "MRVB": ((0, 2), (1, 10)),
     "TD1": ((0, 2), (1, 15)),
+    "FRA_ID": ((0, 2), None),
 }
 
 
 def bad_codes(mrz_type, lines):
     """Number of issuing state / nationality codes that are not known ICAO codes."""
     n = 0
-    for ln, a in _CODE_POS[mrz_type]:
+    for pos in _CODE_POS[mrz_type]:
+        if pos is None:
+            continue
+        ln, a = pos
         code = lines[ln][a:a + 3].strip("<")
         n += bool(code) and code not in _COUNTRY_CODES
     return n
@@ -240,6 +264,8 @@ def parse(lines, include_checkdigit=True):
     if not l0[:1].isalpha() or not d["issuer_code"].isalpha():
         errors.append("Invalid MRZ format")
     status = check_status(mrz_type, lines)
+    if mrz_type == "FRA_ID":
+        return _parse_fra_id(lines, d, errors, status, include_checkdigit)
 
     if mrz_type == "TD1":
         long_no = _long_td1_number(lines)
@@ -296,6 +322,11 @@ def parse(lines, include_checkdigit=True):
         _, (cl, cp) = _COMPOSITE[mrz_type]
         d["final_checkdigit"] = lines[cl][cp]
 
+    return _finish(d, lines, errors, status)
+
+
+def _finish(d, lines, errors, status):
+    """Add the check digit errors, ``mrz_text``, ``status`` and the ``*_check`` keys."""
     for name in ("document_number", "birth_date", "expiry_date", "optional_data", "final"):
         if status.get(name) is False:
             errors.append(_MESSAGES[name])
@@ -310,6 +341,53 @@ def parse(lines, include_checkdigit=True):
     for name, ok in status.items():
         d[name + "_check"] = "PASS" if ok else "FAIL"
     return d
+
+
+def _issue_month(raw, today=None):
+    """YYMM -> YYYY-MM; ``None`` when it is not a month."""
+    if len(raw) != 4 or not raw.isdigit() or not 1 <= int(raw[2:]) <= 12:
+        return None
+    today = today or date.today()
+    year = 2000 + int(raw[:2])
+    if (year, int(raw[2:])) > (today.year, today.month):
+        year -= 100
+    return "%04d-%s" % (year, raw[2:])
+
+
+def _parse_fra_id(lines, d, errors, status, include_checkdigit):
+    """French national identity card 1995-2021 (2 x 36, national layout).
+
+    The keys of a TD2 result are kept, in the same order; the card has no nationality,
+    expiry date or optional data in its MRZ, so those are ``""``. It adds ``issue_date``
+    (``YYYY-MM``, from the card number) and ``administrative_code`` (department and
+    issuing office, line 1 positions 31-36).
+    """
+    l0, l1 = lines
+    clean = lambda s: " ".join(s.replace("<", " ").split())
+    d["document_number"] = l1[0:12].strip("<")
+    d["surname"] = clean(l0[5:30])
+    d["given_name"] = clean(l1[13:27])
+    if include_checkdigit:
+        d["document_number_checkdigit"] = l1[12]
+    d["nationality_code"] = ""
+    birth = l1[27:33]
+    d["birth_date"] = _format_date(birth, "birth")
+    if d["birth_date"] is None:
+        d["birth_date"] = birth
+        if birth.strip("<"):
+            errors.append("Invalid date of birth")
+    if include_checkdigit:
+        d["birth_date_checkdigit"] = l1[33]
+    d["sex"] = l1[34]
+    d["expiry_date"] = ""
+    if include_checkdigit:
+        d["expiry_date_checkdigit"] = ""
+    d["optional_data"] = ""
+    d["issue_date"] = _issue_month(l1[0:4]) or l1[0:4]
+    d["administrative_code"] = l0[30:36].strip("<")
+    if include_checkdigit:
+        d["final_checkdigit"] = l1[35]
+    return _finish(d, lines, errors, status)
 
 
 # --------------------------------------------------------------------------
@@ -524,6 +602,8 @@ def _fix_check_digits(mrz_type, lines, probs, min_p=0.01):
 def _match_issuer(mrz_type, lines, probs, min_p=0.03):
     """Issuing state code that differs from the nationality in one or two letters is most
     likely a misread of it, when the recogniser itself saw those letters as possible."""
+    if _CODE_POS[mrz_type][1] is None:
+        return lines
     (il, ia), (nl, na) = _CODE_POS[mrz_type]
     issuer, nat = lines[il][ia:ia + 3], lines[nl][na:na + 3]
     if issuer == nat or "<" in nat or not nat.isalpha():
@@ -572,6 +652,10 @@ def repair(lines, probs, strict=False):
     if mrz_type is None:
         return None, lines, 0
     masked = _apply_masks(mrz_type, fitted, fprobs)
+    # the masks can change the type (e.g. a misread "IDFRA" or document code): mask again for the new one
+    if detect_type(masked) not in (None, mrz_type):
+        mrz_type = detect_type(masked)
+        masked = _apply_masks(mrz_type, fitted, fprobs)
     if not strict:
         masked = _match_issuer(detect_type(masked) or mrz_type, masked, fprobs)
     edits += sum(a != b for x, y in zip(fitted, masked) for a, b in zip(x, y))

@@ -79,7 +79,7 @@ details = fast_mrz.get_details("data/td3.jpg")
 - **Robust OpenCV detection:** finds and rectifies the MRZ at any rotation, skew or perspective, including small documents in a larger scene.
 - **Built-in ONNX recognition:** a 2.5 MB model, trained on synthetic MRZ data, reads the rectified lines through OpenCV DNN. No external OCR engine or service is required.
 - **ICAO 9303 validation:** every check digit is verified, and failing check digits trigger automatic repair of misread characters.
-- **All standard formats:** TD1, TD2, TD3 (passports), MRV-A and MRV-B (visas).
+- **All standard formats:** TD1, TD2, TD3 (passports), MRV-A and MRV-B (visas), plus the French ID card (1995-2021).
 - **Flexible input:** image path, NumPy array, Base64, encoded bytes, PDF, or MRZ text.
 - **Batch processing:** `get_details_batch` reads many documents in parallel; one unreadable file never stops the batch.
 - **Typed API:** ships with `py.typed` and exported `MRZDetails`, `InputType` and `InputData` types.
@@ -229,31 +229,33 @@ included, so every failing check can be seen, not only the first one in `status_
 
 | Key | Formats | Example | Description |
 |---|---|---|---|
-| `mrz_type` | all | `TD3` | `TD1`, `TD2`, `TD3`, `MRVA` or `MRVB` |
+| `mrz_type` | all | `TD3` | `TD1`, `TD2`, `TD3`, `MRVA`, `MRVB` or `FRA_ID` (French ID card) |
 | `document_code` | all | `P` | Document type (`P`, `I`, `ID`, `V`, ...) |
 | `issuer_code` | all | `UTO` | Issuing state |
 | `document_number` | all | `L898902C3` | Long TD1 numbers continued in the optional data are joined |
 | `document_number_checkdigit` | all | `6` | |
 | `surname` | all | `ERIKSSON` | |
 | `given_name` | all | `ANNA MARIA` | Given names separated by spaces |
-| `nationality_code` | all | `UTO` | May be empty |
+| `nationality_code` | all | `UTO` | May be empty; always empty for FRA_ID |
 | `birth_date` | all | `1974-08-12` | `YYYY-MM-DD`; the raw `YYMMDD` if it isn't a calendar date |
 | `birth_date_checkdigit` | all | `2` | |
 | `sex` | all | `F` | `M`, `F`, `X` or `<` |
-| `expiry_date` | all | `2012-04-15` | `YYYY-MM-DD`; the raw `YYMMDD` if it isn't a calendar date |
+| `expiry_date` | all | `2012-04-15` | `YYYY-MM-DD`; the raw `YYMMDD` if it isn't a calendar date; empty for FRA_ID |
 | `expiry_date_checkdigit` | all | `9` | |
-| `optional_data` | TD2, TD3, MRVA, MRVB | `ZE184226B` | Personal number / optional data, fillers removed |
+| `optional_data` | TD2, TD3, MRVA, MRVB, FRA_ID | `ZE184226B` | Personal number / optional data, fillers removed; empty for FRA_ID |
 | `optional_data_checkdigit` | TD3 | `1` | |
 | `optional_data_1`, `optional_data_2` | TD1 | | Optional data of line 1 and line 2 |
-| `final_checkdigit` | TD1, TD2, TD3 | `0` | Composite check digit |
+| `issue_date` | FRA_ID | `1994-09` | Year and month of issue (`YYYY-MM`), the first 4 digits of the card number |
+| `administrative_code` | FRA_ID | `750123` | Department and issuing office (line 1, positions 31-36) |
+| `final_checkdigit` | TD1, TD2, TD3, FRA_ID | `0` | Composite check digit |
 | `mrz_text` | all | | The MRZ lines joined by `\n` |
 | `status` | all | `SUCCESS` | `SUCCESS` when the format and every check digit are valid, else `FAILURE` |
 | `status_message` | on failure | `Final checksum is not matching` | First problem found |
 | `document_number_check` | all | `PASS` | `PASS` or `FAIL`: result of the document number check digit |
 | `birth_date_check` | all | `PASS` | `PASS` or `FAIL`: result of the birth date check digit |
-| `expiry_date_check` | all | `PASS` | `PASS` or `FAIL`: result of the expiry date check digit |
+| `expiry_date_check` | all except FRA_ID | `PASS` | `PASS` or `FAIL`: result of the expiry date check digit |
 | `optional_data_check` | TD3 | `PASS` | `PASS` or `FAIL`: result of the optional data check digit |
-| `final_check` | TD1, TD2, TD3 | `PASS` | `PASS` or `FAIL`: result of the composite check digit |
+| `final_check` | TD1, TD2, TD3, FRA_ID | `PASS` | `PASS` or `FAIL`: result of the composite check digit |
 
 When no MRZ is found the result is `{"status": "FAILURE", "status_message": "No MRZ detected"}`.
 
@@ -282,8 +284,10 @@ Other `status_message` values: `Invalid MRZ format`, `Invalid date of birth`, `I
 | TD3 | 2 x 44 | Passports (MRP) |
 | MRV-A | 2 x 44 | Full-size visas (USA, Japan, China, ...) |
 | MRV-B | 2 x 36 | Smaller visas (e.g. Schengen) |
+| FRA_ID | 2 x 36 | French national identity card issued 1995-2021 (national layout) |
 
-All formats follow [ICAO Doc 9303](https://www.icao.int/publications/doc-series/doc-9303).
+All formats except FRA_ID follow [ICAO Doc 9303](https://www.icao.int/publications/doc-series/doc-9303). See
+[supported documents](https://fastmrz.readthedocs.io/en/latest/supported-documents/) for the FRA_ID fields.
 
 ## FAQ
 

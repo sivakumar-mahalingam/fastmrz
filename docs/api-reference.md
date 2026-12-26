@@ -227,7 +227,7 @@ A `MRZReading`, or `None` when no MRZ is found:
 
 | Attribute | Type | Description |
 |---|---|---|
-| `mrz_type` | `str` | `"TD1"`, `"TD2"`, `"TD3"`, `"MRVA"` or `"MRVB"` |
+| `mrz_type` | `str` | `"TD1"`, `"TD2"`, `"TD3"`, `"MRVA"`, `"MRVB"` or `"FRA_ID"` |
 | `lines` | `Tuple[str, ...]` | The MRZ lines, top line first (`text` joins them with `"\n"`) |
 | `quads` | `Tuple[Quad, ...]` | One quad per line, top line first, corners `(TL, TR, BR, BL)` as `(x, y)` floats. Padded detector boxes, see below |
 | `text_quads` | `Tuple[Optional[Quad], ...]` | One entry per line: the quad around the printed characters only, or `None` when that line could not be measured |
@@ -457,9 +457,10 @@ for wrong line lengths or characters).
 
 | Key | Formats |
 |---|---|
-| `document_number_check`, `birth_date_check`, `expiry_date_check` | all |
+| `document_number_check`, `birth_date_check` | all |
+| `expiry_date_check` | all except FRA_ID |
 | `optional_data_check` | TD3 |
-| `final_check` | TD1, TD2, TD3 |
+| `final_check` | TD1, TD2, TD3, FRA_ID |
 
 ### TD3 (Passport)
 
@@ -576,29 +577,63 @@ for wrong line lengths or characters).
 
 Note: MRVA and MRVB do not include `final_checkdigit` or `optional_data_checkdigit` fields.
 
+### FRA_ID (French ID card 1995-2021)
+
+The same keys as TD2, in the same order, plus `issue_date` and `administrative_code`. The card's MRZ has no
+nationality, expiry date or optional data, so those are `""`. See [Supported Documents](supported-documents.md).
+
+```python
+{
+    "mrz_type": "FRA_ID",
+    "document_code": "ID",
+    "issuer_code": "FRA",
+    "document_number": "940975123400",
+    "surname": "DUMONT",
+    "given_name": "MARIE ANNE",
+    "document_number_checkdigit": "8",
+    "nationality_code": "",
+    "birth_date": "1985-12-31",
+    "birth_date_checkdigit": "6",
+    "sex": "F",
+    "expiry_date": "",
+    "expiry_date_checkdigit": "",
+    "optional_data": "",
+    "issue_date": "1994-09",
+    "administrative_code": "750123",
+    "final_checkdigit": "4",
+    "mrz_text": "IDFRADUMONT<<<<<<<<<<<<<<<<<<<750123\n9409751234008MARIE<<ANNE<<<8512316F4",
+    "status": "SUCCESS",
+    "document_number_check": "PASS",
+    "birth_date_check": "PASS",
+    "final_check": "PASS"
+}
+```
+
 ---
 
 ## Field Descriptions
 
 | Key | Formats | Example | Meaning |
 |---|---|---|---|
-| `mrz_type` | all | `TD3` | `TD1`, `TD2`, `TD3`, `MRVA` or `MRVB` |
+| `mrz_type` | all | `TD3` | `TD1`, `TD2`, `TD3`, `MRVA`, `MRVB` or `FRA_ID` (French ID card 1995-2021) |
 | `document_code` | all | `P` | Document type (`P`, `I`, `ID`, `V`, ...) |
 | `issuer_code` | all | `UTO` | Issuing state |
 | `document_number` | all | `L898902C3` | Long TD1 numbers continued in the optional data are joined |
 | `document_number_checkdigit` | all | `6` | |
 | `surname` | all | `ERIKSSON` | |
 | `given_name` | all | `ANNA MARIA` | Given names separated by spaces |
-| `nationality_code` | all | `UTO` | May be empty |
+| `nationality_code` | all | `UTO` | May be empty; always empty for FRA_ID |
 | `birth_date` | all | `1974-08-12` | `YYYY-MM-DD`; the raw `YYMMDD` if it isn't a calendar date |
 | `birth_date_checkdigit` | all | `2` | |
 | `sex` | all | `F` | `M`, `F`, `X` or `<` |
-| `expiry_date` | all | `2012-04-15` | `YYYY-MM-DD`; the raw `YYMMDD` if it isn't a calendar date |
+| `expiry_date` | all | `2012-04-15` | `YYYY-MM-DD`; the raw `YYMMDD` if it isn't a calendar date; empty for FRA_ID |
 | `expiry_date_checkdigit` | all | `9` | |
-| `optional_data` | TD2, TD3, MRVA, MRVB | `ZE184226B` | Personal number / optional data, fillers removed |
+| `optional_data` | TD2, TD3, MRVA, MRVB, FRA_ID | `ZE184226B` | Personal number / optional data, fillers removed; empty for FRA_ID |
 | `optional_data_checkdigit` | TD3 | `1` | |
 | `optional_data_1`, `optional_data_2` | TD1 | | Optional data of line 1 and line 2 |
-| `final_checkdigit` | TD1, TD2, TD3 | `0` | Composite check digit |
+| `issue_date` | FRA_ID | `1994-09` | Year and month of issue (`YYYY-MM`), the first 4 digits of the card number |
+| `administrative_code` | FRA_ID | `750123` | Department and issuing office (line 1, positions 31-36) |
+| `final_checkdigit` | TD1, TD2, TD3, FRA_ID | `0` | Composite check digit |
 | `mrz_text` | all | | The MRZ lines joined by `\n` |
 | `status` | all | `SUCCESS` | `SUCCESS` when the format and every check digit are valid, else `FAILURE` |
 | `status_message` | on failure | `Final checksum is not matching` | First problem found |

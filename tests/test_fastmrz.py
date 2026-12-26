@@ -26,6 +26,9 @@ TD1 = "I<UTOD231458907<<<<<<<<<<<<<<<\n7408122F1204159UTO<<<<<<<<<<<6\nERIKSSON<
 MRVA = "V<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL8988901C4XXX4009078F96121096ZE184226B<<<<<<"
 MRVB = "V<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<\nL8988901C4XXX4009078F9612109<<<<<<<<"
 UK = "P<GBRPUDARSAN<<HENERT<<<<<<<<<<<<<<<<<<<<<<<\n7077979792GBR9505209M1704224<<<<<<<<<<<<<<00"
+# French national identity card 1995-2021 (national 2 x 36 layout); fra_id.jpg is td2.jpg with this MRZ
+# composed from the glyphs of the original
+FRA_ID = "IDFRADUMONT<<<<<<<<<<<<<<<<<<<750123\n9409751234008MARIE<<ANNE<<<8512316F4"
 
 # synthetic Chinese passports: line 2 has no "<" filler
 CHN = {
@@ -896,6 +899,93 @@ class TestGenerateMrz(unittest.TestCase):
             with self.subTest(mrz_type=mrz_type, change=change):
                 with self.assertRaises(ValueError):
                     generate_mrz(mrz_type, **dict(ok, **change))
+
+
+
+class TestFrenchIdCard(unittest.TestCase):
+    EXPECTED = {
+        "mrz_type": "FRA_ID", "document_code": "ID", "issuer_code": "FRA", "document_number": "940975123400",
+        "surname": "DUMONT", "given_name": "MARIE ANNE", "document_number_checkdigit": "8",
+        "nationality_code": "", "birth_date": "1985-12-31", "birth_date_checkdigit": "6", "sex": "F",
+        "expiry_date": "", "expiry_date_checkdigit": "", "optional_data": "", "issue_date": "1994-09",
+        "administrative_code": "750123", "final_checkdigit": "4", "mrz_text": FRA_ID, "status": "SUCCESS",
+        "document_number_check": "PASS", "birth_date_check": "PASS", "final_check": "PASS",
+    }
+
+    def test_text(self):
+        result = fast_mrz.get_details(FRA_ID, input_type="text")
+        self.assertEqual(result, self.EXPECTED)
+        self.assertEqual(list(result), list(self.EXPECTED))
+        self.assertEqual(fast_mrz.validate_mrz(FRA_ID), {"is_valid": True, "status_message": "The given mrz is valid"})
+
+    def test_keys_follow_td2(self):
+        # every key of a TD2 result, in the same order; the card adds issue_date and administrative_code
+        td2 = [k for k in fast_mrz.get_details(TD2, input_type="text") if k != "expiry_date_check"]
+        fra = [k for k in fast_mrz.get_details(FRA_ID, input_type="text")
+               if k not in ("issue_date", "administrative_code")]
+        self.assertEqual(fra, td2)
+        result = fast_mrz.get_details(FRA_ID, input_type="text", include_checkdigit=False)
+        self.assertFalse([k for k in result if k.endswith("_checkdigit")])
+
+    def test_image(self):
+        self.assertEqual(fast_mrz.get_details(DATA_DIR / "fra_id.jpg"), self.EXPECTED)
+        self.assertEqual(fast_mrz.read(DATA_DIR / "fra_id.jpg").mrz_type, "FRA_ID")
+
+    def test_failing_checks(self):
+        cases = [((1, 12), "document_number_check", "Document number checksum is not matching"),
+                 ((1, 33), "birth_date_check", "Date of birth checksum is not matching"),
+                 ((1, 35), "final_check", "Final checksum is not matching"),
+                 ((0, 33), "final_check", "Final checksum is not matching")]    # office code: final check only
+        for (ln, pos), key, message in cases:
+            with self.subTest(key=key, pos=pos):
+                lines = FRA_ID.split("\n")
+                lines[ln] = lines[ln][:pos] + ("1" if lines[ln][pos] != "1" else "2") + lines[ln][pos + 1:]
+                result = fast_mrz.get_details("\n".join(lines), input_type="text")
+                self.assertEqual(result["mrz_type"], "FRA_ID")
+                self.assertEqual((result["status"], result["status_message"], result[key]),
+                                 ("FAILURE", message, "FAIL"))
+
+    def test_icao_td2_from_france_stays_td2(self):
+        text = generate_mrz("TD2", document_code="ID", issuer_code="FRA", surname="Dumont", given_name="Marie",
+                            document_number="X4RTBPFW4", nationality_code="FRA", birth_date="1985-12-31",
+                            sex="F", expiry_date="2031-01-01")
+        self.assertTrue(text.startswith("IDFRA"))
+        result = fast_mrz.get_details(text, input_type="text")
+        self.assertEqual((result["mrz_type"], result["status"]), ("TD2", "SUCCESS"))
+
+    def test_repair(self):
+        lines = FRA_ID.split("\n")
+        # card number digit 3 read as 8, birth date digit 5 read as 3: both check digits fail
+        misread = [lines[0], lines[1][:8] + "8" + lines[1][9:28] + "3" + lines[1][29:]]
+        probs = _onehot_probs(misread)
+        _hesitate(probs, 1, 8, "8", "3")
+        _hesitate(probs, 1, 28, "3", "5")
+        mrz_type, fixed, _ = parser.repair(misread, probs)
+        self.assertEqual((mrz_type, "\n".join(fixed)), ("FRA_ID", FRA_ID))
+        # strict mode keeps the misread digits, so the checks fail
+        mrz_type, fixed, _ = parser.repair(misread, probs, strict=True)
+        self.assertEqual((mrz_type, fixed), ("FRA_ID", misread))
+        result = parser.parse(fixed)
+        self.assertEqual((result["status"], result["document_number_check"], result["birth_date_check"]),
+                         ("FAILURE", "FAIL", "FAIL"))
+        # a letter in a digit position is still fixed by the character rules in strict mode
+        letter = [lines[0], lines[1][:8] + "B" + lines[1][9:]]
+        probs = _onehot_probs(letter)
+        _hesitate(probs, 1, 8, "B", "3")
+        self.assertEqual(parser.repair(letter, probs, strict=True)[1], lines)
+
+    def test_misread_document_code(self):
+        # "IDFRA" read as "1DFRA": the TD2 masks turn it back into a letter, then the card is recognised
+        lines = FRA_ID.split("\n")
+        misread = ["1" + lines[0][1:], lines[1]]
+        probs = _onehot_probs(misread)
+        _hesitate(probs, 0, 0, "1", "I")
+        mrz_type, fixed, _ = parser.repair(misread, probs)
+        self.assertEqual((mrz_type, "\n".join(fixed)), ("FRA_ID", FRA_ID))
+
+    def test_not_generated(self):
+        with self.assertRaises(ValueError):
+            generate_mrz("FRA_ID", document_code="ID", issuer_code="FRA", surname="Dumont", document_number="1")
 
 
 if __name__ == "__main__":
