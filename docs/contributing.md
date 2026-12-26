@@ -153,6 +153,7 @@ fastmrz/
 │   ├── detector.py          # Classical-CV MRZ line detection and rectification
 │   ├── recognizer.py        # ONNX CTC line recogniser
 │   ├── parser.py            # Format detection, repair, check digits, parsing
+│   ├── generator.py         # generate_mrz: MRZ lines from structured data
 │   ├── py.typed             # Type hint marker
 │   └── model/
 │       └── mrz_rec.onnx     # ONNX line recogniser
@@ -225,7 +226,6 @@ Based on the project's TODO list, here are some areas where contributions are es
 
 ### Medium Priority
 
-- **`generate_mrz` Function**: Generate MRZ text from structured data
 - **Face Extraction**: Extract the photograph from document images
 
 ### Low Priority

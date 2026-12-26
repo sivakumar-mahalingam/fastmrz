@@ -22,6 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   a check tries more detector settings before giving up, so it can take longer than a default read (#55)
 - Documentation is published on Read the Docs at https://fastmrz.readthedocs.io/, linked from the README badge and
   the `Documentation` project URL on PyPI
+- `generate_mrz()` builds the MRZ of a TD1, TD2, TD3, MRVA or MRVB document from its fields, with every check digit
+  computed. Its arguments match the keys of the `get_details` result, so the two round-trip (#59)
 
 ### Changed
 
@@ -32,7 +34,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Image enhancement model parameter
 - Text image enhancement model
-- `generate_mrz` function to create MRZ from structured data
 - Face image extraction from documents
 - Complete check digit status reporting
 

@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 
 import fastmrz.fastmrz as fastmrz_module
-from fastmrz import FastMRZ, MRZReading
+from fastmrz import FastMRZ, MRZReading, generate_mrz
 from fastmrz import parser
 from fastmrz import detector
 from fastmrz.detector import measure_line, warp_line
@@ -696,6 +696,106 @@ class TestStrict(unittest.TestCase):
         self.assertGreater(stage[0], 1)
         self.assertEqual(result["status"], "SUCCESS")
         self.assertEqual(result["birth_date"], fast_mrz.get_details(image)["birth_date"])
+
+
+
+class TestGenerateMrz(unittest.TestCase):
+    TD1_FIELDS = ["document_code", "issuer_code", "surname", "given_name", "document_number", "nationality_code",
+                  "birth_date", "sex", "expiry_date", "optional_data_1", "optional_data_2"]
+    FIELDS = ["document_code", "issuer_code", "surname", "given_name", "document_number", "nationality_code",
+              "birth_date", "sex", "expiry_date", "optional_data"]
+
+    def fields(self, details):
+        keys = self.TD1_FIELDS if details["mrz_type"] == "TD1" else self.FIELDS
+        return {k: details[k] for k in keys}
+
+    def round_trip(self, mrz_type, **fields):
+        text = generate_mrz(mrz_type, **fields)
+        details = fast_mrz.get_details(text, input_type="text")
+        self.assertEqual(details["status"], "SUCCESS", text)
+        self.assertEqual(details["mrz_type"], mrz_type)
+        return text, details
+
+    def test_reproduces_specimens(self):
+        for text in [TD3, TD2, TD1, MRVA, MRVB, UK] + list(CHN.values()):
+            with self.subTest(text=text.split("\n")[0]):
+                details = fast_mrz.get_details(text, input_type="text")
+                self.assertEqual(generate_mrz(details["mrz_type"], **self.fields(details)), text)
+
+    def test_example(self):
+        text = generate_mrz(
+            "TD3", document_code="P", issuer_code="UTO", surname="Eriksson", given_name="Anna Maria",
+            document_number="L898902C3", nationality_code="UTO", birth_date="1974-08-12", sex="F",
+            expiry_date="2012-04-15", optional_data="ZE184226B")
+        self.assertEqual(text, TD3)
+
+    def test_round_trip_every_type(self):
+        common = dict(issuer_code="D", surname="Mustermann", given_name="Erika", document_number="C01X00T47",
+                      nationality_code="D", birth_date="1983-08-12", sex="F", expiry_date="2031-10-31")
+        for mrz_type, code, extra in [("TD3", "P", {"optional_data": "123456"}),
+                                      ("TD2", "ID", {"optional_data": "AB1"}),
+                                      ("TD1", "ID", {"optional_data_1": "X12", "optional_data_2": "Y34"}),
+                                      ("MRVA", "V", {"optional_data": "VISA1"}),
+                                      ("MRVB", "VI", {"optional_data": ""})]:
+            with self.subTest(mrz_type=mrz_type):
+                fields = dict(common, document_code=code, **extra)
+                _, details = self.round_trip(mrz_type, **fields)
+                self.assertEqual(self.fields(details), dict(fields, surname="MUSTERMANN", given_name="ERIKA"))
+                self.assertTrue(all(details[k] == "PASS" for k in details if k.endswith("_check")))
+
+    def test_names(self):
+        base = dict(document_code="P", issuer_code="FRA", document_number="12AB34567", nationality_code="FRA",
+                    birth_date="1990-01-31", sex="M", expiry_date="2030-01-30")
+        text, details = self.round_trip("TD3", surname="O'Brien-Lévêque", given_name="Jean  Éric", **base)
+        self.assertTrue(text.startswith("P<FRAOBRIEN<LEVEQUE<<JEAN<ERIC<"))
+        self.assertEqual((details["surname"], details["given_name"]), ("OBRIEN LEVEQUE", "JEAN ERIC"))
+        # too long: cut at the field length, the surname kept whole
+        text, details = self.round_trip("TD3", surname="Abcdefghijklmnopqrstuvwxyz", given_name="Bernadette Josephine",
+                                        **base)
+        self.assertEqual(text.split("\n")[0], "P<FRAABCDEFGHIJKLMNOPQRSTUVWXYZ<<BERNADETTE<")
+        self.assertEqual((details["surname"], details["given_name"]), ("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "BERNADETTE"))
+
+    def test_long_td1_document_number(self):
+        fields = dict(document_code="I", issuer_code="UTO", surname="Eriksson", given_name="Anna",
+                      document_number="D23145890734", nationality_code="UTO", birth_date="1974-08-12", sex="F",
+                      expiry_date="2012-04-15")
+        text, details = self.round_trip("TD1", **fields)
+        self.assertEqual(text.split("\n")[0][14], "<")
+        self.assertEqual(details["document_number"], "D23145890734")
+
+    def test_unknown_values(self):
+        _, details = self.round_trip("TD3", document_code="P", issuer_code="UTO", surname="Doe",
+                                     document_number="X1", birth_date="1980-00-00", expiry_date="2030-05-01")
+        self.assertEqual((details["given_name"], details["sex"], details["birth_date"], details["nationality_code"]),
+                         ("", "<", "1980-00-00", ""))
+        self.assertEqual(generate_mrz("TD3", document_code="P", issuer_code="UTO", surname="Doe",
+                                      document_number="X1", birth_date="800101"),
+                         generate_mrz("TD3", document_code="P", issuer_code="UTO", surname="Doe",
+                                      document_number="X1", birth_date="1980-01-01"))
+
+    def test_invalid_input(self):
+        ok = dict(document_code="P", issuer_code="UTO", surname="Doe", document_number="X1")
+        cases = [
+            ("TD4", {}),
+            ("TD3", {"document_code": "V"}),                     # visa code for a passport format
+            ("MRVA", {}),                                        # visa format without a V code
+            ("TD3", {"document_number": "1234567890"}),          # too long for TD3
+            ("TD3", {"document_number": "AB-12"}),
+            ("TD3", {"birth_date": "2023-02-30"}),
+            ("TD3", {"expiry_date": "15.04.2012"}),
+            ("TD3", {"sex": "Q"}),
+            ("TD3", {"optional_data": "A" * 15}),
+            ("TD3", {"optional_data_1": "A"}),
+            ("TD1", {"optional_data": "A"}),
+            ("TD1", {"document_number": "D23145890734", "optional_data_1": "A"}),
+            ("TD3", {"surname": ""}),
+            ("TD3", {"surname": "D0E"}),
+            ("TD3", {"issuer_code": "UTOP"}),
+        ]
+        for mrz_type, change in cases:
+            with self.subTest(mrz_type=mrz_type, change=change):
+                with self.assertRaises(ValueError):
+                    generate_mrz(mrz_type, **dict(ok, **change))
 
 
 if __name__ == "__main__":
