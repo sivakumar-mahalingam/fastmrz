@@ -698,5 +698,86 @@ class TestStrict(unittest.TestCase):
         self.assertEqual(result["birth_date"], fast_mrz.get_details(image)["birth_date"])
 
 
+
+class TestCheckStatus(unittest.TestCase):
+    CHECKS = {
+        "TD3": ["document_number", "birth_date", "expiry_date", "optional_data", "final"],
+        "TD2": ["document_number", "birth_date", "expiry_date", "final"],
+        "TD1": ["document_number", "birth_date", "expiry_date", "final"],
+        "MRVA": ["document_number", "birth_date", "expiry_date"],
+        "MRVB": ["document_number", "birth_date", "expiry_date"],
+    }
+    TEXTS = {"TD3": TD3, "TD2": TD2, "TD1": TD1, "MRVA": MRVA, "MRVB": MRVB}
+    # (line, position) of each check digit
+    DIGITS = {
+        "TD3": {"document_number": (1, 9), "birth_date": (1, 19), "expiry_date": (1, 27), "optional_data": (1, 42)},
+        "TD2": {"document_number": (1, 9), "birth_date": (1, 19), "expiry_date": (1, 27)},
+        "TD1": {"document_number": (0, 14), "birth_date": (1, 6), "expiry_date": (1, 14)},
+        "MRVA": {"document_number": (1, 9), "birth_date": (1, 19), "expiry_date": (1, 27)},
+        "MRVB": {"document_number": (1, 9), "birth_date": (1, 19), "expiry_date": (1, 27)},
+    }
+
+    @staticmethod
+    def check_keys(result):
+        return [k for k in result if k.endswith("_check")]
+
+    def test_valid_all_pass(self):
+        for mrz_type, text in self.TEXTS.items():
+            with self.subTest(mrz_type=mrz_type):
+                result = fast_mrz.get_details(text, input_type="text")
+                self.assertEqual(result["status"], "SUCCESS")
+                self.assertEqual(self.check_keys(result), [n + "_check" for n in self.CHECKS[mrz_type]])
+                self.assertTrue(all(result[k] == "PASS" for k in self.check_keys(result)))
+
+    def test_one_failing_check(self):
+        for mrz_type, digits in self.DIGITS.items():
+            for name, (ln, pos) in digits.items():
+                with self.subTest(mrz_type=mrz_type, check=name):
+                    lines = self.TEXTS[mrz_type].split("\n")
+                    wrong = "1" if lines[ln][pos] != "1" else "2"
+                    lines[ln] = lines[ln][:pos] + wrong + lines[ln][pos + 1:]
+                    result = fast_mrz.get_details("\n".join(lines), input_type="text")
+                    self.assertEqual(result["status"], "FAILURE")
+                    self.assertEqual(result[name + "_check"], "FAIL")
+                    # the other field checks still pass (the composite check covers the changed digit)
+                    for other in self.CHECKS[mrz_type]:
+                        if other not in (name, "final"):
+                            self.assertEqual(result[other + "_check"], "PASS")
+
+    def test_reports_every_failing_check(self):
+        lines = UK.split("\n")
+        lines[1] = lines[1][:9] + "0" + lines[1][10:19] + "0" + lines[1][20:]    # document number and birth date
+        result = fast_mrz.get_details("\n".join(lines), input_type="text")
+        self.assertEqual(result["status_message"], "Document number checksum is not matching")
+        self.assertEqual(result["document_number_check"], "FAIL")
+        self.assertEqual(result["birth_date_check"], "FAIL")
+        self.assertEqual(result["expiry_date_check"], "PASS")
+
+    def test_existing_keys_unchanged(self):
+        result = fast_mrz.get_details(UK, input_type="text")
+        checks = self.check_keys(result)
+        # the new keys come after every existing key, which keep their order and values
+        self.assertEqual(list(result)[-len(checks):], checks)
+        self.assertEqual(list(result)[:-len(checks)][-2:], ["mrz_text", "status"])
+        self.assertEqual(result["document_number_checkdigit"], "2")
+        self.assertEqual(fast_mrz.validate_mrz(UK), {"is_valid": True, "status_message": "The given mrz is valid"})
+
+    def test_without_checkdigits(self):
+        result = fast_mrz.get_details(UK, input_type="text", include_checkdigit=False)
+        self.assertFalse([k for k in result if k.endswith("_checkdigit")])
+        self.assertEqual(self.check_keys(result), [n + "_check" for n in self.CHECKS["TD3"]])
+
+    def test_image_input(self):
+        result = fast_mrz.get_details(DATA_DIR / "td1.jpg")
+        self.assertEqual(self.check_keys(result), [n + "_check" for n in self.CHECKS["TD1"]])
+        self.assertTrue(all(result[k] == "PASS" for k in self.check_keys(result)))
+
+    def test_absent_without_mrz(self):
+        for result in (fast_mrz.get_details(DATA_DIR / "nomrz.jpg"),
+                       fast_mrz.get_details("", input_type="text"),
+                       fast_mrz.get_details("HELLO\nWORLD", input_type="text")):
+            self.assertEqual(self.check_keys(result), [])
+
+
 if __name__ == "__main__":
     unittest.main()

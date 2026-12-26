@@ -210,7 +210,8 @@ wrong value is worse than no value. See
 
 ### Output fields
 
-All values are strings. Check-digit keys are omitted with `include_checkdigit=False`.
+All values are strings. Check-digit keys are omitted with `include_checkdigit=False`; the `*_check` keys are always
+included, so every failing check can be seen, not only the first one in `status_message`.
 
 | Key | Formats | Example | Description |
 |---|---|---|---|
@@ -234,6 +235,11 @@ All values are strings. Check-digit keys are omitted with `include_checkdigit=Fa
 | `mrz_text` | all | | The MRZ lines joined by `\n` |
 | `status` | all | `SUCCESS` | `SUCCESS` when the format and every check digit are valid, else `FAILURE` |
 | `status_message` | on failure | `Final checksum is not matching` | First problem found |
+| `document_number_check` | all | `PASS` | `PASS` or `FAIL`: result of the document number check digit |
+| `birth_date_check` | all | `PASS` | `PASS` or `FAIL`: result of the birth date check digit |
+| `expiry_date_check` | all | `PASS` | `PASS` or `FAIL`: result of the expiry date check digit |
+| `optional_data_check` | TD3 | `PASS` | `PASS` or `FAIL`: result of the optional data check digit |
+| `final_check` | TD1, TD2, TD3 | `PASS` | `PASS` or `FAIL`: result of the composite check digit |
 
 When no MRZ is found the result is `{"status": "FAILURE", "status_message": "No MRZ detected"}`.
 

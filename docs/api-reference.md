@@ -362,6 +362,16 @@ print(result["is_valid"])  # True
 
 All values are strings. Check-digit keys are left out with `include_checkdigit=False`.
 
+Each check digit also has a `*_check` key with `"PASS"` or `"FAIL"`. These keys come after the other keys and are
+always included (also with `include_checkdigit=False` and for `input_type="text"`), so every failing check can be seen,
+not only the first one named in `status_message`. They are absent only when no MRZ was parsed (`"No MRZ detected"`).
+
+| Key | Formats |
+|---|---|
+| `document_number_check`, `birth_date_check`, `expiry_date_check` | all |
+| `optional_data_check` | TD3 |
+| `final_check` | TD1, TD2, TD3 |
+
 ### TD3 (Passport)
 
 ```python
@@ -383,7 +393,12 @@ All values are strings. Check-digit keys are left out with `include_checkdigit=F
     "optional_data_checkdigit": "0",
     "final_checkdigit": "0",
     "mrz_text": "P<GBRPUDARSAN<<HENERT<<<<<<<<<<<<<<<<<<<<<<<\n7077979792GBR9505209M1704224<<<<<<<<<<<<<<00",
-    "status": "SUCCESS"
+    "status": "SUCCESS",
+    "document_number_check": "PASS",
+    "birth_date_check": "PASS",
+    "expiry_date_check": "PASS",
+    "optional_data_check": "PASS",
+    "final_check": "PASS"
 }
 ```
 
@@ -408,7 +423,11 @@ All values are strings. Check-digit keys are left out with `include_checkdigit=F
     "optional_data_2": "",
     "final_checkdigit": "6",
     "mrz_text": "I<UTOD231458907<<<<<<<<<<<<<<<\n7408122F1204159UTO<<<<<<<<<<<6\nERIKSSON<<ANNA<MARIA<<<<<<<<<<",
-    "status": "SUCCESS"
+    "status": "SUCCESS",
+    "document_number_check": "PASS",
+    "birth_date_check": "PASS",
+    "expiry_date_check": "PASS",
+    "final_check": "PASS"
 }
 ```
 
@@ -432,7 +451,11 @@ All values are strings. Check-digit keys are left out with `include_checkdigit=F
     "optional_data": "",
     "final_checkdigit": "6",
     "mrz_text": "I<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<\nD231458907UTO7408122F1204159<<<<<<<6",
-    "status": "SUCCESS"
+    "status": "SUCCESS",
+    "document_number_check": "PASS",
+    "birth_date_check": "PASS",
+    "expiry_date_check": "PASS",
+    "final_check": "PASS"
 }
 ```
 
@@ -455,7 +478,10 @@ All values are strings. Check-digit keys are left out with `include_checkdigit=F
     "expiry_date_checkdigit": "9",
     "optional_data": "6ZE184226B",
     "mrz_text": "V<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL8988901C4XXX4009078F96121096ZE184226B<<<<<<",
-    "status": "SUCCESS"
+    "status": "SUCCESS",
+    "document_number_check": "PASS",
+    "birth_date_check": "PASS",
+    "expiry_date_check": "PASS"
 }
 ```
 
