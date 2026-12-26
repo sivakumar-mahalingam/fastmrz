@@ -633,7 +633,7 @@ Inputs that cannot be read raise `ValueError` with a descriptive message:
 | `numpy` | `Input is not a valid NumPy array.` / `Input is not a valid image.` (empty or wrong shape) |
 | `base64` | `Input is not a valid base64 string.` / `Input is not a valid image.` |
 | `bytes` | `Input is not a valid image.` |
-| `pdf` | `Input is not a valid PDF.` / `PDF input needs PyMuPDF: pip install pymupdf` (only if PyMuPDF was uninstalled) |
+| `pdf` | `Input is not a valid PDF.` / `PDF input needs PyMuPDF: pip install "fastmrz[pdf]"` (PyMuPDF is optional) |
 | anything else | `Unsupported input_type: <value>` |
 
 ---

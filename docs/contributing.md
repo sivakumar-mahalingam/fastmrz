@@ -105,8 +105,8 @@ No system packages are needed (Tesseract was removed in v3).
     python -m venv venv
     source venv/bin/activate  # On Windows: venv\Scripts\activate
 
-    # Install in editable mode
-    pip install -e .
+    # Install in editable mode (the pdf extra runs the PDF tests too)
+    pip install -e ".[pdf]"
     ```
 
 === "Using uv (recommended)"
@@ -115,8 +115,8 @@ No system packages are needed (Tesseract was removed in v3).
     git clone https://github.com/YOUR_USERNAME/fastmrz.git
     cd fastmrz
 
-    # Create the environment from uv.lock
-    uv sync
+    # Create the environment from uv.lock (the pdf extra runs the PDF tests too)
+    uv sync --extra pdf
     source .venv/bin/activate  # On Windows: .venv\Scripts\activate
     ```
 
@@ -130,8 +130,8 @@ No system packages are needed (Tesseract was removed in v3).
     conda create -n fastmrz-dev python=3.11
     conda activate fastmrz-dev
 
-    # Install in editable mode
-    pip install -e .
+    # Install in editable mode (the pdf extra runs the PDF tests too)
+    pip install -e ".[pdf]"
     ```
 
 ### Running Tests

@@ -86,7 +86,7 @@ print(json.dumps(result, indent=4))
 
 ## Requirements
 
-FastMRZ is pure Python: the only dependencies are `numpy`, `opencv-python-headless` and `pymupdf` (for PDF input). No system packages are needed. Tesseract OCR, required up to 2.x, was removed in v3. See the [Installation Guide](getting-started.md) for details.
+FastMRZ is pure Python: the only dependencies are `numpy` and `opencv-python-headless`. PDF input needs the optional `pdf` extra (`pip install "fastmrz[pdf]"`, PyMuPDF). No system packages are needed. Tesseract OCR, required up to 2.x, was removed in v3. See the [Installation Guide](getting-started.md) for details.
 
 ---
 
