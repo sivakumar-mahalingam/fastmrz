@@ -41,7 +41,7 @@ jobs:
       - name: Install FastMRZ
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e .
+          python -m pip install -e ".[pdf]"
 
       - name: Run tests
         run: python -m unittest tests.test_fastmrz -v
