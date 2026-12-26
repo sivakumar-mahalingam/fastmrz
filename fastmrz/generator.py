@@ -11,10 +11,19 @@ _ALNUM = re.compile(r"^[A-Z0-9<]*$")
 _LETTERS = re.compile(r"^[A-Z<]*$")
 
 
+# letters that are not an accented Latin letter, written as ICAO Doc 9303 part 3 recommends
+_TRANSLITERATION = {"Æ": "AE", "Ø": "OE", "Œ": "OE", "Þ": "TH", "Ð": "D", "Đ": "D", "Ł": "L", "Ħ": "H",
+                    "Ŋ": "N", "Ĳ": "IJ", "ẞ": "SS"}
+
+
 def _ascii_upper(text):
-    """Upper case with accents removed (É -> E, Ä -> A)."""
-    text = unicodedata.normalize("NFKD", str(text))
-    return "".join(ch for ch in text if not unicodedata.combining(ch)).upper()
+    """Upper case with accents removed (É -> E, Ä -> A) and ICAO transliteration (Ø -> OE); ``None`` -> ``""``."""
+    if text is None:
+        return ""
+    text = str(text).upper()    # also ß -> SS
+    text = "".join(_TRANSLITERATION.get(ch, ch) for ch in text)
+    text = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in text if not unicodedata.combining(ch))
 
 
 def _name_part(text, what):
@@ -107,7 +116,8 @@ def generate_mrz(
             (MRVA, MRVB) start with ``V``; the other formats must not.
         issuer_code: Issuing state, up to 3 letters (``"D"`` is padded to ``"D<<"``).
         surname, given_name: Names. Letters are upper-cased and accents removed
-            (``É`` -> ``E``, ``Ä`` -> ``A``); spaces and hyphens become ``<``;
+            (``É`` -> ``E``, ``Ä`` -> ``A``), other letters transliterated as ICAO 9303
+            recommends (``Ø`` -> ``OE``, ``Æ`` -> ``AE``, ``ß`` -> ``SS``); spaces and hyphens become ``<``;
             apostrophes, full stops and commas are dropped. A name field that is too
             long is cut at the field length.
         document_number: Letters and digits. Up to 9 characters, except TD1, where a
@@ -118,6 +128,8 @@ def generate_mrz(
         sex: ``"M"``, ``"F"``, ``"X"`` or empty for ``<``.
         optional_data: Optional data of TD2, TD3, MRVA and MRVB.
         optional_data_1, optional_data_2: Optional data of TD1 lines 1 and 2.
+
+    ``None`` is treated like an empty string.
 
     Returns:
         The MRZ lines joined by ``"\\n"``, with every check digit computed.

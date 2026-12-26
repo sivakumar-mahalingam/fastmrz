@@ -395,13 +395,15 @@ The arguments have the same names and formats as the keys of the [output](#outpu
 | `mrz_type` | | `"TD1"`, `"TD2"`, `"TD3"`, `"MRVA"` or `"MRVB"` |
 | `document_code` | all | 1-2 letters, e.g. `"P"`, `"I"`, `"ID"`, `"V"`. Visas (MRVA, MRVB) start with `V`; the other formats must not. |
 | `issuer_code` | all | Issuing state, up to 3 letters (`"D"` becomes `D<<`) |
-| `surname`, `given_name` | all | Upper-cased, accents removed (`É` to `E`, `Ä` to `A`), spaces and hyphens become `<`, apostrophes, full stops and commas dropped. A name too long for its field is cut at the field length. |
+| `surname`, `given_name` | all | Upper-cased, accents removed (`É` to `E`, `Ä` to `A`), other letters transliterated as ICAO 9303 recommends (`Ø` to `OE`, `Æ` to `AE`, `ß` to `SS`), spaces and hyphens become `<`, apostrophes, full stops and commas dropped. A name too long for its field is cut at the field length. |
 | `document_number` | all | Letters and digits, up to 9 characters. TD1 also takes longer numbers, which continue in the optional data of line 1 (then `optional_data_1` must be empty). |
 | `nationality_code` | all | Up to 3 letters; empty gives `<<<` |
 | `birth_date`, `expiry_date` | all | `YYYY-MM-DD` (as `get_details` returns them) or `YYMMDD`. `00` marks an unknown month or day; empty gives `<<<<<<`. |
 | `sex` | all | `"M"`, `"F"`, `"X"`, or empty for `<` |
 | `optional_data` | TD2, TD3, MRVA, MRVB | At most 7 (TD2), 14 (TD3), 16 (MRVA) or 8 (MRVB) characters |
 | `optional_data_1`, `optional_data_2` | TD1 | At most 15 and 11 characters |
+
+`None` is treated like an empty string, so a missing optional field never becomes the text `NONE`.
 
 **Returns:**
 
@@ -448,6 +450,17 @@ assert generate_mrz(details["mrz_type"], **fields) == text
 
 All values are strings. Check-digit keys are left out with `include_checkdigit=False`.
 
+Each check digit also has a `*_check` key with `"PASS"` or `"FAIL"`. These keys come after the other keys and are
+always included (also with `include_checkdigit=False` and for `input_type="text"`), so every failing check can be seen,
+not only the first one named in `status_message`. They are absent only when the text could not be parsed as an MRZ (`"No MRZ detected"`, or `"Invalid MRZ format"`
+for wrong line lengths or characters).
+
+| Key | Formats |
+|---|---|
+| `document_number_check`, `birth_date_check`, `expiry_date_check` | all |
+| `optional_data_check` | TD3 |
+| `final_check` | TD1, TD2, TD3 |
+
 ### TD3 (Passport)
 
 ```python
@@ -469,7 +482,12 @@ All values are strings. Check-digit keys are left out with `include_checkdigit=F
     "optional_data_checkdigit": "0",
     "final_checkdigit": "0",
     "mrz_text": "P<GBRPUDARSAN<<HENERT<<<<<<<<<<<<<<<<<<<<<<<\n7077979792GBR9505209M1704224<<<<<<<<<<<<<<00",
-    "status": "SUCCESS"
+    "status": "SUCCESS",
+    "document_number_check": "PASS",
+    "birth_date_check": "PASS",
+    "expiry_date_check": "PASS",
+    "optional_data_check": "PASS",
+    "final_check": "PASS"
 }
 ```
 
@@ -494,7 +512,11 @@ All values are strings. Check-digit keys are left out with `include_checkdigit=F
     "optional_data_2": "",
     "final_checkdigit": "6",
     "mrz_text": "I<UTOD231458907<<<<<<<<<<<<<<<\n7408122F1204159UTO<<<<<<<<<<<6\nERIKSSON<<ANNA<MARIA<<<<<<<<<<",
-    "status": "SUCCESS"
+    "status": "SUCCESS",
+    "document_number_check": "PASS",
+    "birth_date_check": "PASS",
+    "expiry_date_check": "PASS",
+    "final_check": "PASS"
 }
 ```
 
@@ -518,7 +540,11 @@ All values are strings. Check-digit keys are left out with `include_checkdigit=F
     "optional_data": "",
     "final_checkdigit": "6",
     "mrz_text": "I<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<\nD231458907UTO7408122F1204159<<<<<<<6",
-    "status": "SUCCESS"
+    "status": "SUCCESS",
+    "document_number_check": "PASS",
+    "birth_date_check": "PASS",
+    "expiry_date_check": "PASS",
+    "final_check": "PASS"
 }
 ```
 
@@ -541,7 +567,10 @@ All values are strings. Check-digit keys are left out with `include_checkdigit=F
     "expiry_date_checkdigit": "9",
     "optional_data": "6ZE184226B",
     "mrz_text": "V<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL8988901C4XXX4009078F96121096ZE184226B<<<<<<",
-    "status": "SUCCESS"
+    "status": "SUCCESS",
+    "document_number_check": "PASS",
+    "birth_date_check": "PASS",
+    "expiry_date_check": "PASS"
 }
 ```
 

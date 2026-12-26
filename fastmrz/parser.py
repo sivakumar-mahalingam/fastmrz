@@ -306,6 +306,9 @@ def parse(lines, include_checkdigit=True):
         d["status_message"] = errors[0]
     else:
         d["status"] = "SUCCESS"
+    # result of every check digit, added after the existing keys so their order is unchanged
+    for name, ok in status.items():
+        d[name + "_check"] = "PASS" if ok else "FAIL"
     return d
 
 

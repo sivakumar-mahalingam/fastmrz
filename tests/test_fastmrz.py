@@ -699,6 +699,86 @@ class TestStrict(unittest.TestCase):
 
 
 
+class TestCheckStatus(unittest.TestCase):
+    CHECKS = {
+        "TD3": ["document_number", "birth_date", "expiry_date", "optional_data", "final"],
+        "TD2": ["document_number", "birth_date", "expiry_date", "final"],
+        "TD1": ["document_number", "birth_date", "expiry_date", "final"],
+        "MRVA": ["document_number", "birth_date", "expiry_date"],
+        "MRVB": ["document_number", "birth_date", "expiry_date"],
+    }
+    TEXTS = {"TD3": TD3, "TD2": TD2, "TD1": TD1, "MRVA": MRVA, "MRVB": MRVB}
+    # (line, position) of each check digit
+    DIGITS = {
+        "TD3": {"document_number": (1, 9), "birth_date": (1, 19), "expiry_date": (1, 27), "optional_data": (1, 42)},
+        "TD2": {"document_number": (1, 9), "birth_date": (1, 19), "expiry_date": (1, 27)},
+        "TD1": {"document_number": (0, 14), "birth_date": (1, 6), "expiry_date": (1, 14)},
+        "MRVA": {"document_number": (1, 9), "birth_date": (1, 19), "expiry_date": (1, 27)},
+        "MRVB": {"document_number": (1, 9), "birth_date": (1, 19), "expiry_date": (1, 27)},
+    }
+
+    @staticmethod
+    def check_keys(result):
+        return [k for k in result if k.endswith("_check")]
+
+    def test_valid_all_pass(self):
+        for mrz_type, text in self.TEXTS.items():
+            with self.subTest(mrz_type=mrz_type):
+                result = fast_mrz.get_details(text, input_type="text")
+                self.assertEqual(result["status"], "SUCCESS")
+                self.assertEqual(self.check_keys(result), [n + "_check" for n in self.CHECKS[mrz_type]])
+                self.assertTrue(all(result[k] == "PASS" for k in self.check_keys(result)))
+
+    def test_one_failing_check(self):
+        for mrz_type, digits in self.DIGITS.items():
+            for name, (ln, pos) in digits.items():
+                with self.subTest(mrz_type=mrz_type, check=name):
+                    lines = self.TEXTS[mrz_type].split("\n")
+                    wrong = "1" if lines[ln][pos] != "1" else "2"
+                    lines[ln] = lines[ln][:pos] + wrong + lines[ln][pos + 1:]
+                    result = fast_mrz.get_details("\n".join(lines), input_type="text")
+                    self.assertEqual(result["status"], "FAILURE")
+                    self.assertEqual(result[name + "_check"], "FAIL")
+                    # the other field checks still pass (the composite check covers the changed digit)
+                    for other in self.CHECKS[mrz_type]:
+                        if other not in (name, "final"):
+                            self.assertEqual(result[other + "_check"], "PASS")
+
+    def test_reports_every_failing_check(self):
+        lines = UK.split("\n")
+        lines[1] = lines[1][:9] + "0" + lines[1][10:19] + "0" + lines[1][20:]    # document number and birth date
+        result = fast_mrz.get_details("\n".join(lines), input_type="text")
+        self.assertEqual(result["status_message"], "Document number checksum is not matching")
+        self.assertEqual(result["document_number_check"], "FAIL")
+        self.assertEqual(result["birth_date_check"], "FAIL")
+        self.assertEqual(result["expiry_date_check"], "PASS")
+
+    def test_existing_keys_unchanged(self):
+        result = fast_mrz.get_details(UK, input_type="text")
+        checks = self.check_keys(result)
+        # the new keys come after every existing key, which keep their order and values
+        self.assertEqual(list(result)[-len(checks):], checks)
+        self.assertEqual(list(result)[:-len(checks)][-2:], ["mrz_text", "status"])
+        self.assertEqual(result["document_number_checkdigit"], "2")
+        self.assertEqual(fast_mrz.validate_mrz(UK), {"is_valid": True, "status_message": "The given mrz is valid"})
+
+    def test_without_checkdigits(self):
+        result = fast_mrz.get_details(UK, input_type="text", include_checkdigit=False)
+        self.assertFalse([k for k in result if k.endswith("_checkdigit")])
+        self.assertEqual(self.check_keys(result), [n + "_check" for n in self.CHECKS["TD3"]])
+
+    def test_image_input(self):
+        result = fast_mrz.get_details(DATA_DIR / "td1.jpg")
+        self.assertEqual(self.check_keys(result), [n + "_check" for n in self.CHECKS["TD1"]])
+        self.assertTrue(all(result[k] == "PASS" for k in self.check_keys(result)))
+
+    def test_absent_without_mrz(self):
+        for result in (fast_mrz.get_details(DATA_DIR / "nomrz.jpg"),
+                       fast_mrz.get_details("", input_type="text"),
+                       fast_mrz.get_details("HELLO\nWORLD", input_type="text")):
+            self.assertEqual(self.check_keys(result), [])
+
+
 class TestGenerateMrz(unittest.TestCase):
     TD1_FIELDS = ["document_code", "issuer_code", "surname", "given_name", "document_number", "nationality_code",
                   "birth_date", "sex", "expiry_date", "optional_data_1", "optional_data_2"]
@@ -747,6 +827,8 @@ class TestGenerateMrz(unittest.TestCase):
         base = dict(document_code="P", issuer_code="FRA", document_number="12AB34567", nationality_code="FRA",
                     birth_date="1990-01-31", sex="M", expiry_date="2030-01-30")
         text, details = self.round_trip("TD3", surname="O'Brien-Lévêque", given_name="Jean  Éric", **base)
+        self.assertEqual(generate_mrz("TD3", surname="Søren Ærø Straße", given_name=None, **base).split("\n")[0],
+                         "P<FRASOEREN<AEROE<STRASSE<<<<<<<<<<<<<<<<<<<<<<<"[:44])
         self.assertTrue(text.startswith("P<FRAOBRIEN<LEVEQUE<<JEAN<ERIC<"))
         self.assertEqual((details["surname"], details["given_name"]), ("OBRIEN LEVEQUE", "JEAN ERIC"))
         # too long: cut at the field length, the surname kept whole
@@ -762,6 +844,13 @@ class TestGenerateMrz(unittest.TestCase):
         text, details = self.round_trip("TD1", **fields)
         self.assertEqual(text.split("\n")[0][14], "<")
         self.assertEqual(details["document_number"], "D23145890734")
+
+    def test_none_is_empty(self):
+        fields = dict(document_code="P", issuer_code="UTO", surname="Doe", document_number="X1")
+        none = dict(given_name=None, nationality_code=None, birth_date=None, sex=None, expiry_date=None,
+                    optional_data=None)
+        self.assertEqual(generate_mrz("TD3", **fields, **none), generate_mrz("TD3", **fields))
+        self.assertNotIn("NONE", generate_mrz("TD3", **fields, **none))
 
     def test_unknown_values(self):
         _, details = self.round_trip("TD3", document_code="P", issuer_code="UTO", surname="Doe",

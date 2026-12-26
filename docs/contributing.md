@@ -78,7 +78,8 @@ We welcome pull requests! Here's the process:
    ```bash
    git push origin feature/your-feature-name
    ```
-7. **Open a Pull Request** against the `main` branch
+7. **Open a Pull Request** against the `main` branch. The **Tests** workflow runs the test suite on Python 3.8-3.13
+   (Linux, plus Windows and macOS) and builds the documentation; it must pass before merging.
 
 ---
 
@@ -159,6 +160,7 @@ fastmrz/
 │       └── mrz_rec.onnx     # ONNX line recogniser
 ├── tests/
 │   └── test_fastmrz.py      # Unit tests
+├── .github/workflows/       # CI: tests and docs build, CodeQL, dependency review
 ├── data/                    # Sample document images
 ├── docs/                    # Documentation files
 ├── pyproject.toml           # Project configuration
@@ -230,7 +232,6 @@ Based on the project's TODO list, here are some areas where contributions are es
 
 ### Low Priority
 
-- **Complete Check Digit Reporting**: Report all check digit statuses
 - **Performance Optimization**: Improve processing speed
 - **Additional Language Support**: Support non-Latin MRZ characters
 

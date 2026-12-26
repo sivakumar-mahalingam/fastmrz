@@ -20,6 +20,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   issuing state is not aligned with the nationality, so a misread field gives `status: "FAILURE"` instead of a
   guessed value. Line length and the character type of each position are still enforced. A strict read that fails
   a check tries more detector settings before giving up, so it can take longer than a default read (#55)
+- `*_check` keys in the `get_details` result (`document_number_check`, `birth_date_check`, `expiry_date_check`,
+  `optional_data_check` for TD3, `final_check` for TD1/TD2/TD3), each `"PASS"` or `"FAIL"`, so every failing check
+  digit can be seen, not only the first one in `status_message`. They come after the existing keys, which are
+  unchanged (#58)
 - Documentation is published on Read the Docs at https://fastmrz.readthedocs.io/, linked from the README badge and
   the `Documentation` project URL on PyPI
 - `generate_mrz()` builds the MRZ of a TD1, TD2, TD3, MRVA or MRVB document from its fields, with every check digit
@@ -29,13 +33,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `get_details` and `get_mrz_image` share the MRZ search with `read`. `get_mrz_image(..., input_type="text")` now
   raises a `ValueError` that says text input is not supported, instead of "Unsupported input_type"
+- A **Tests** GitHub Actions workflow runs the test suite on Python 3.8-3.13 (Linux, Windows, macOS) and the
+  strict documentation build on every pull request and push to `main` (#57)
 
 ### Planned
 
 - Image enhancement model parameter
 - Text image enhancement model
 - Face image extraction from documents
-- Complete check digit status reporting
 
 ---
 
