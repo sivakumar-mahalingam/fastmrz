@@ -78,7 +78,8 @@ We welcome pull requests! Here's the process:
    ```bash
    git push origin feature/your-feature-name
    ```
-7. **Open a Pull Request** against the `main` branch
+7. **Open a Pull Request** against the `main` branch. The **Tests** workflow runs the test suite on Python 3.8-3.13
+   (Linux, plus Windows and macOS) and builds the documentation; it must pass before merging.
 
 ---
 
@@ -104,8 +105,8 @@ No system packages are needed (Tesseract was removed in v3).
     python -m venv venv
     source venv/bin/activate  # On Windows: venv\Scripts\activate
 
-    # Install in editable mode
-    pip install -e .
+    # Install in editable mode (the pdf extra runs the PDF tests too)
+    pip install -e ".[pdf]"
     ```
 
 === "Using uv (recommended)"
@@ -114,8 +115,8 @@ No system packages are needed (Tesseract was removed in v3).
     git clone https://github.com/YOUR_USERNAME/fastmrz.git
     cd fastmrz
 
-    # Create the environment from uv.lock
-    uv sync
+    # Create the environment from uv.lock (the pdf extra runs the PDF tests too)
+    uv sync --extra pdf
     source .venv/bin/activate  # On Windows: .venv\Scripts\activate
     ```
 
@@ -129,8 +130,8 @@ No system packages are needed (Tesseract was removed in v3).
     conda create -n fastmrz-dev python=3.11
     conda activate fastmrz-dev
 
-    # Install in editable mode
-    pip install -e .
+    # Install in editable mode (the pdf extra runs the PDF tests too)
+    pip install -e ".[pdf]"
     ```
 
 ### Running Tests
@@ -153,11 +154,13 @@ fastmrz/
 │   ├── detector.py          # Classical-CV MRZ line detection and rectification
 │   ├── recognizer.py        # ONNX CTC line recogniser
 │   ├── parser.py            # Format detection, repair, check digits, parsing
+│   ├── generator.py         # generate_mrz: MRZ lines from structured data
 │   ├── py.typed             # Type hint marker
 │   └── model/
 │       └── mrz_rec.onnx     # ONNX line recogniser
 ├── tests/
 │   └── test_fastmrz.py      # Unit tests
+├── .github/workflows/       # CI: tests and docs build, CodeQL, dependency review
 ├── data/                    # Sample document images
 ├── docs/                    # Documentation files
 ├── pyproject.toml           # Project configuration
@@ -225,12 +228,10 @@ Based on the project's TODO list, here are some areas where contributions are es
 
 ### Medium Priority
 
-- **`generate_mrz` Function**: Generate MRZ text from structured data
 - **Face Extraction**: Extract the photograph from document images
 
 ### Low Priority
 
-- **Complete Check Digit Reporting**: Report all check digit statuses
 - **Performance Optimization**: Improve processing speed
 - **Additional Language Support**: Support non-Latin MRZ characters
 

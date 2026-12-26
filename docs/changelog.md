@@ -20,15 +20,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   issuing state is not aligned with the nationality, so a misread field gives `status: "FAILURE"` instead of a
   guessed value. Line length and the character type of each position are still enforced. A strict read that fails
   a check tries more detector settings before giving up, so it can take longer than a default read (#55)
+- `*_check` keys in the `get_details` result (`document_number_check`, `birth_date_check`, `expiry_date_check`,
+  `optional_data_check` for TD3, `final_check` for TD1/TD2/TD3), each `"PASS"` or `"FAIL"`, so every failing check
+  digit can be seen, not only the first one in `status_message`. They come after the existing keys, which are
+  unchanged (#58)
 - Documentation is published on Read the Docs at https://fastmrz.readthedocs.io/, linked from the README badge and
   the `Documentation` project URL on PyPI
+- `generate_mrz()` builds the MRZ of a TD1, TD2, TD3, MRVA or MRVB document from its fields, with every check digit
+  computed. Its arguments match the keys of the `get_details` result, so the two round-trip (#59)
 
 ### Changed
 
 - `get_details` and `get_mrz_image` share the MRZ search with `read`. `get_mrz_image(..., input_type="text")` now
   raises a `ValueError` that says text input is not supported, instead of "Unsupported input_type"
+- A **Tests** GitHub Actions workflow runs the test suite on Python 3.8-3.13 (Linux, Windows, macOS) and the
+  strict documentation build on every pull request and push to `main` (#57)
 - **PDF support is optional again.** PyMuPDF (AGPL-3.0) is no longer installed by default, so a plain
-  `pip install fastmrz` only pulls Apache/BSD-licensed packages. Install `pip install "fastmrz[pdf]"` for
+  `pip install fastmrz` no longer pulls in an AGPL-licensed package. Install `pip install "fastmrz[pdf]"` for
   `input_type="pdf"`; without it PDF input raises `ValueError('PDF input needs PyMuPDF: pip install "fastmrz[pdf]"')`.
   The README and docs state that the bundled model `mrz_rec.onnx` is Apache-2.0 and was trained on synthetic data
   only (#63)
@@ -37,9 +45,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Image enhancement model parameter
 - Text image enhancement model
-- `generate_mrz` function to create MRZ from structured data
 - Face image extraction from documents
-- Complete check digit status reporting
 
 ---
 
@@ -197,7 +203,7 @@ Version 3.0 keeps the 2.x API, so existing code runs unchanged:
 
 3. **Output:** the same keys and `status` / `status_message` values. Invalid dates are now reported (`"Invalid date of birth"`, `"Invalid date of expiry"`) and returned as the raw `YYMMDD`.
 
-4. **PDF input:** supported out of the box since 3.1.0 (in 3.0.0 it needed `pip install "fastmrz[pdf]"`).
+4. **PDF input:** needs `pip install "fastmrz[pdf]"` (PyMuPDF). It was installed by default only in 3.1.x.
 
 ### From 1.x to 2.x
 

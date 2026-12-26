@@ -50,6 +50,7 @@ The code lives in four modules:
 | `fastmrz/detector.py` | Locating MRZ candidates and warping each line to a strip |
 | `fastmrz/recognizer.py` | Running the ONNX line recogniser and CTC decoding |
 | `fastmrz/parser.py` | Format detection, repair, check digits, field parsing |
+| `fastmrz/generator.py` | `generate_mrz`: builds MRZ lines from fields |
 | `fastmrz/fastmrz.py` | Public `FastMRZ` class, input loading and the search loop |
 
 ---

@@ -5,7 +5,7 @@ Complete documentation for the FastMRZ Python API.
 Type hints are included (`py.typed`), so editors and type checkers see the types below. The package exports:
 
 ```python
-from fastmrz import FastMRZ, InputData, InputType, MRZDetails, MRZReading
+from fastmrz import FastMRZ, InputData, InputType, MRZDetails, MRZReading, generate_mrz
 ```
 
 | Name | Definition |
@@ -15,6 +15,7 @@ from fastmrz import FastMRZ, InputData, InputType, MRZDetails, MRZReading
 | `InputData` | `Union[str, os.PathLike[str], bytes, bytearray, numpy.ndarray]` |
 | `MRZDetails` | `Dict[str, str]`, the parsed result |
 | `MRZReading` | Frozen dataclass returned by `read`: the MRZ lines with their position in the image |
+| `generate_mrz` | Function that builds MRZ lines from structured data, see [`generate_mrz`](#generate_mrz) |
 
 ---
 
@@ -358,9 +359,107 @@ print(result["is_valid"])  # True
 
 ---
 
+### `generate_mrz`
+
+```python
+from fastmrz import generate_mrz
+
+generate_mrz(
+    mrz_type: str,
+    *,
+    document_code: str,
+    issuer_code: str,
+    surname: str,
+    given_name: str = "",
+    document_number: str,
+    nationality_code: str = "",
+    birth_date: str = "",
+    sex: str = "",
+    expiry_date: str = "",
+    optional_data: str = "",
+    optional_data_1: str = "",
+    optional_data_2: str = "",
+) -> str
+```
+
+Build the MRZ of a document from its fields, with every check digit computed: the reverse of `get_details`. It is
+a module-level function, not a `FastMRZ` method, and needs no model.
+
+The arguments have the same names and formats as the keys of the [output](#output-format), so
+`get_details(generate_mrz(...), input_type="text")` returns the same fields with `status: "SUCCESS"`.
+
+**Parameters:**
+
+| Parameter | Formats | Description |
+|---|---|---|
+| `mrz_type` | | `"TD1"`, `"TD2"`, `"TD3"`, `"MRVA"` or `"MRVB"` |
+| `document_code` | all | 1-2 letters, e.g. `"P"`, `"I"`, `"ID"`, `"V"`. Visas (MRVA, MRVB) start with `V`; the other formats must not. |
+| `issuer_code` | all | Issuing state, up to 3 letters (`"D"` becomes `D<<`) |
+| `surname`, `given_name` | all | Upper-cased, accents removed (`É` to `E`, `Ä` to `A`), other letters transliterated as ICAO 9303 recommends (`Ø` to `OE`, `Æ` to `AE`, `ß` to `SS`), spaces and hyphens become `<`, apostrophes, full stops and commas dropped. A name too long for its field is cut at the field length. |
+| `document_number` | all | Letters and digits, up to 9 characters. TD1 also takes longer numbers, which continue in the optional data of line 1 (then `optional_data_1` must be empty). |
+| `nationality_code` | all | Up to 3 letters; empty gives `<<<` |
+| `birth_date`, `expiry_date` | all | `YYYY-MM-DD` (as `get_details` returns them) or `YYMMDD`. `00` marks an unknown month or day; empty gives `<<<<<<`. |
+| `sex` | all | `"M"`, `"F"`, `"X"`, or empty for `<` |
+| `optional_data` | TD2, TD3, MRVA, MRVB | At most 7 (TD2), 14 (TD3), 16 (MRVA) or 8 (MRVB) characters |
+| `optional_data_1`, `optional_data_2` | TD1 | At most 15 and 11 characters |
+
+`None` is treated like an empty string, so a missing optional field never becomes the text `NONE`.
+
+**Returns:**
+
+The MRZ lines joined by `"\n"`.
+
+**Raises:**
+
+- `ValueError`: unknown `mrz_type`, a missing required field (`document_code`, `issuer_code`, `surname`,
+  `document_number`), characters outside A-Z, 0-9 and `<` after the conversions above, an invalid date or sex, a
+  field longer than the format allows, or optional data arguments that don't belong to the format.
+
+**Example:**
+
+```python
+from fastmrz import generate_mrz
+
+text = generate_mrz(
+    "TD3",
+    document_code="P",
+    issuer_code="UTO",
+    surname="Eriksson",
+    given_name="Anna Maria",
+    document_number="L898902C3",
+    nationality_code="UTO",
+    birth_date="1974-08-12",
+    sex="F",
+    expiry_date="2012-04-15",
+    optional_data="ZE184226B",
+)
+print(text)
+# P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<
+# L898902C36UTO7408122F1204159ZE184226B<<<<<10
+
+# from a parsed result back to the MRZ
+details = fast_mrz.get_details(text, input_type="text")
+fields = {k: details[k] for k in ("document_code", "issuer_code", "surname", "given_name", "document_number",
+                                  "nationality_code", "birth_date", "sex", "expiry_date", "optional_data")}
+assert generate_mrz(details["mrz_type"], **fields) == text
+```
+
+---
+
 ## Output Format
 
 All values are strings. Check-digit keys are left out with `include_checkdigit=False`.
+
+Each check digit also has a `*_check` key with `"PASS"` or `"FAIL"`. These keys come after the other keys and are
+always included (also with `include_checkdigit=False` and for `input_type="text"`), so every failing check can be seen,
+not only the first one named in `status_message`. They are absent only when the text could not be parsed as an MRZ (`"No MRZ detected"`, or `"Invalid MRZ format"`
+for wrong line lengths or characters).
+
+| Key | Formats |
+|---|---|
+| `document_number_check`, `birth_date_check`, `expiry_date_check` | all |
+| `optional_data_check` | TD3 |
+| `final_check` | TD1, TD2, TD3 |
 
 ### TD3 (Passport)
 
@@ -383,7 +482,12 @@ All values are strings. Check-digit keys are left out with `include_checkdigit=F
     "optional_data_checkdigit": "0",
     "final_checkdigit": "0",
     "mrz_text": "P<GBRPUDARSAN<<HENERT<<<<<<<<<<<<<<<<<<<<<<<\n7077979792GBR9505209M1704224<<<<<<<<<<<<<<00",
-    "status": "SUCCESS"
+    "status": "SUCCESS",
+    "document_number_check": "PASS",
+    "birth_date_check": "PASS",
+    "expiry_date_check": "PASS",
+    "optional_data_check": "PASS",
+    "final_check": "PASS"
 }
 ```
 
@@ -408,7 +512,11 @@ All values are strings. Check-digit keys are left out with `include_checkdigit=F
     "optional_data_2": "",
     "final_checkdigit": "6",
     "mrz_text": "I<UTOD231458907<<<<<<<<<<<<<<<\n7408122F1204159UTO<<<<<<<<<<<6\nERIKSSON<<ANNA<MARIA<<<<<<<<<<",
-    "status": "SUCCESS"
+    "status": "SUCCESS",
+    "document_number_check": "PASS",
+    "birth_date_check": "PASS",
+    "expiry_date_check": "PASS",
+    "final_check": "PASS"
 }
 ```
 
@@ -432,7 +540,11 @@ All values are strings. Check-digit keys are left out with `include_checkdigit=F
     "optional_data": "",
     "final_checkdigit": "6",
     "mrz_text": "I<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<\nD231458907UTO7408122F1204159<<<<<<<6",
-    "status": "SUCCESS"
+    "status": "SUCCESS",
+    "document_number_check": "PASS",
+    "birth_date_check": "PASS",
+    "expiry_date_check": "PASS",
+    "final_check": "PASS"
 }
 ```
 
@@ -455,7 +567,10 @@ All values are strings. Check-digit keys are left out with `include_checkdigit=F
     "expiry_date_checkdigit": "9",
     "optional_data": "6ZE184226B",
     "mrz_text": "V<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL8988901C4XXX4009078F96121096ZE184226B<<<<<<",
-    "status": "SUCCESS"
+    "status": "SUCCESS",
+    "document_number_check": "PASS",
+    "birth_date_check": "PASS",
+    "expiry_date_check": "PASS"
 }
 ```
 

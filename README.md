@@ -10,6 +10,7 @@
 [![Known Vulnerabilities](https://img.shields.io/badge/Snyk_security-monitored-blue)](https://security.snyk.io/package/pip/fastmrz)
 [![llms.txt](https://img.shields.io/badge/llms.txt-%E2%9C%93-blue)](https://context7.com/sivakumar-mahalingam/fastmrz/llms.txt)
 [![CodeFactor](https://www.codefactor.io/repository/github/sivakumar-mahalingam/fastmrz/badge)](https://www.codefactor.io/repository/github/sivakumar-mahalingam/fastmrz)
+[![Tests](https://github.com/sivakumar-mahalingam/fastmrz/actions/workflows/tests.yml/badge.svg)](https://github.com/sivakumar-mahalingam/fastmrz/actions/workflows/tests.yml)
 [![CodeQL](https://github.com/sivakumar-mahalingam/fastmrz/actions/workflows/codeql.yml/badge.svg)](https://github.com/sivakumar-mahalingam/fastmrz/actions/workflows/codeql.yml)
 [![Documentation](https://img.shields.io/readthedocs/fastmrz?logo=readthedocs&logoColor=959DA5)](https://fastmrz.readthedocs.io/en/latest/)
 
@@ -152,6 +153,12 @@ results = fast_mrz.get_details_batch(["a.jpg", "b.jpg", "c.jpg"])
 # Validate MRZ text
 fast_mrz.validate_mrz(text)   # {"is_valid": True, "status_message": "The given mrz is valid"}
 
+# Build an MRZ from fields (check digits computed)
+from fastmrz import generate_mrz
+mrz = generate_mrz("TD3", document_code="P", issuer_code="UTO", surname="Eriksson", given_name="Anna Maria",
+                   document_number="L898902C3", nationality_code="UTO", birth_date="1974-08-12", sex="F",
+                   expiry_date="2012-04-15", optional_data="ZE184226B")
+
 # Rectified MRZ crop, e.g. for display or auditing
 strip = fast_mrz.get_mrz_image("data/td3.jpg")
 
@@ -194,6 +201,7 @@ Inputs that cannot be read at all (missing file, undecodable image, invalid Base
 | `read(input_data, input_type="imagepath", *, strict=False)` | `MRZReading` (lines, per-line quads, character pitch, confidence, page) or `None` | `ValueError` if the input can't be read or `input_type="text"` |
 | `get_mrz_image(input_data, input_type="imagepath", *, strict=False)` | `numpy.ndarray` (grey `uint8`, 32 x 640 per MRZ line) or `None` | `ValueError` if the input can't be read |
 | `validate_mrz(mrz_text)` | `{"is_valid": bool, "status_message": str}` | - |
+| `generate_mrz(mrz_type, *, document_code, issuer_code, surname, ..., document_number, ...)` (module function) | MRZ text with every check digit computed | `ValueError` for a missing, invalid or too long field |
 
 `strict=True` returns the MRZ as read: failing check digits give `status: "FAILURE"` instead of being repaired with
 the recogniser's second-choice characters, and the issuing state is not aligned with the nationality. Use it when a
@@ -216,7 +224,8 @@ wrong value is worse than no value. See
 
 ### Output fields
 
-All values are strings. Check-digit keys are omitted with `include_checkdigit=False`.
+All values are strings. Check-digit keys are omitted with `include_checkdigit=False`; the `*_check` keys are always
+included, so every failing check can be seen, not only the first one in `status_message`.
 
 | Key | Formats | Example | Description |
 |---|---|---|---|
@@ -240,6 +249,11 @@ All values are strings. Check-digit keys are omitted with `include_checkdigit=Fa
 | `mrz_text` | all | | The MRZ lines joined by `\n` |
 | `status` | all | `SUCCESS` | `SUCCESS` when the format and every check digit are valid, else `FAILURE` |
 | `status_message` | on failure | `Final checksum is not matching` | First problem found |
+| `document_number_check` | all | `PASS` | `PASS` or `FAIL`: result of the document number check digit |
+| `birth_date_check` | all | `PASS` | `PASS` or `FAIL`: result of the birth date check digit |
+| `expiry_date_check` | all | `PASS` | `PASS` or `FAIL`: result of the expiry date check digit |
+| `optional_data_check` | TD3 | `PASS` | `PASS` or `FAIL`: result of the optional data check digit |
+| `final_check` | TD1, TD2, TD3 | `PASS` | `PASS` or `FAIL`: result of the composite check digit |
 
 When no MRZ is found the result is `{"status": "FAILURE", "status_message": "No MRZ detected"}`.
 
@@ -318,8 +332,6 @@ The full documentation is published at [fastmrz.readthedocs.io](https://fastmrz.
 ## Roadmap
 
 - Face image extraction
-- Per-field check digit status
-- `generate_mrz` to build an MRZ from structured data
 
 Suggestions are welcome: open a [feature request](https://github.com/sivakumar-mahalingam/fastmrz/issues/new/choose).
 
@@ -331,7 +343,7 @@ for the development setup and conventions, then:
 ```bash
 git clone https://github.com/<your-username>/fastmrz.git
 cd fastmrz
-pip install -e .
+pip install -e ".[pdf]"
 python -m unittest tests.test_fastmrz
 ```
 
