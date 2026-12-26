@@ -359,6 +359,70 @@ print(result["is_valid"])  # True
 
 ---
 
+### Async methods
+
+```python
+await get_details_async(input_data, input_type="imagepath", ignore_parse=False, include_checkdigit=True, *, strict=False)
+await get_details_batch_async(inputs, input_type="imagepath", ignore_parse=False, include_checkdigit=True, workers=None, *, strict=False)
+await read_async(input_data, input_type="imagepath", *, strict=False)
+await get_mrz_image_async(input_data, input_type="imagepath", *, strict=False)
+```
+
+Async variants of [`get_details`](#get_details), [`get_details_batch`](#get_details_batch), [`read`](#read) and
+[`get_mrz_image`](#get_mrz_image) for async web services (FastAPI, aiohttp, ...). Calling a synchronous method
+there blocks the event loop for the whole read, about 0.05-1 s per image, so every other request waits.
+
+Each async method runs its synchronous method in the event loop's default thread pool (`asyncio.to_thread` on
+Python 3.9+, `loop.run_in_executor` on 3.8), so the loop keeps serving other requests during the read.
+
+- Same arguments, results and exceptions as the synchronous method.
+- Safe to run concurrently (`asyncio.gather`) on one shared `FastMRZ` instance. Create it once at startup: loading
+  the model takes time.
+- `get_details_batch_async` runs the batch in one thread, which reads the documents with its own `workers` threads.
+- The number of reads that run at the same time is limited by the loop's default thread pool (Python's default is
+  `min(32, CPU count + 4)` threads). Set a smaller pool with `loop.set_default_executor(...)` to cap CPU use.
+- Cancelling the awaiting task (for example a client disconnect) does not stop a read that has already started; its
+  result is discarded.
+- No extra dependency. `validate_mrz` and `generate_mrz` only handle text and are fast, so they have no async variant.
+
+**Example (FastAPI):**
+
+```python
+from fastapi import FastAPI, File, UploadFile
+from fastmrz import FastMRZ
+
+app = FastAPI()
+fast_mrz = FastMRZ()   # once, shared by all requests
+
+
+@app.post("/mrz")
+async def read_mrz(file: UploadFile = File(...)):
+    data = await file.read()
+    return await fast_mrz.get_details_async(data, input_type="bytes")
+```
+
+**Example (several documents at once):**
+
+```python
+import asyncio
+from fastmrz import FastMRZ
+
+fast_mrz = FastMRZ()
+
+
+async def main():
+    results = await asyncio.gather(
+        fast_mrz.get_details_async("passport.jpg"),
+        fast_mrz.read_async("id_card.jpg"),
+    )
+    batch = await fast_mrz.get_details_batch_async(["a.jpg", "b.jpg", "c.jpg"])
+
+
+asyncio.run(main())
+```
+
+---
+
 ### `generate_mrz`
 
 ```python

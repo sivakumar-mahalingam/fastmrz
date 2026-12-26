@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import dataclasses
 import json
@@ -986,6 +987,75 @@ class TestFrenchIdCard(unittest.TestCase):
     def test_not_generated(self):
         with self.assertRaises(ValueError):
             generate_mrz("FRA_ID", document_code="ID", issuer_code="FRA", surname="Dumont", document_number="1")
+
+
+
+class TestAsync(unittest.IsolatedAsyncioTestCase):
+    IMAGES = ["td3.jpg", "td2.jpg", "td1.jpg", "mrva.jpg", "mrvb.jpg", "passport_uk.jpg", "fra_id.jpg", "nomrz.jpg"]
+
+    async def asyncSetUp(self):
+        # the tests call the blocking methods in the loop to get the expected results; don't log them as slow
+        asyncio.get_running_loop().slow_callback_duration = 60
+
+    async def test_same_as_sync(self):
+        for name in self.IMAGES:
+            with self.subTest(name=name):
+                path = DATA_DIR / name
+                self.assertEqual(await fast_mrz.get_details_async(path), fast_mrz.get_details(path))
+                self.assertEqual(await fast_mrz.get_details_async(path, ignore_parse=True),
+                                 fast_mrz.get_details(path, ignore_parse=True))
+                self.assertEqual(await fast_mrz.read_async(path), fast_mrz.read(path))
+        image = cv2.imread(str(DATA_DIR / "td3.jpg"))
+        self.assertEqual(await fast_mrz.read_async(image, input_type="numpy"), fast_mrz.read(image, input_type="numpy"))
+        self.assertEqual(await fast_mrz.get_details_async(TD3, "text", include_checkdigit=False),
+                         fast_mrz.get_details(TD3, "text", include_checkdigit=False))
+        strip = await fast_mrz.get_mrz_image_async(DATA_DIR / "td3.jpg")
+        self.assertTrue(np.array_equal(strip, fast_mrz.get_mrz_image(DATA_DIR / "td3.jpg")))
+
+    async def test_strict(self):
+        reader = FastMRZ()
+        reader.recognizer = _MisreadRecognizer(reader.recognizer, UK.split("\n")[1], 16, "6", "5")
+        result = await reader.get_details_async(DATA_DIR / "passport_uk.jpg", strict=True)
+        self.assertEqual(result, reader.get_details(DATA_DIR / "passport_uk.jpg", strict=True))
+        self.assertEqual(result["status"], "FAILURE")    # the misread is not repaired in strict mode
+        self.assertEqual((await reader.get_details_async(DATA_DIR / "passport_uk.jpg"))["status"], "SUCCESS")
+
+    async def test_concurrent(self):
+        paths = [DATA_DIR / name for name in self.IMAGES] * 3
+        results = await asyncio.gather(*(fast_mrz.get_details_async(p) for p in paths))
+        self.assertEqual(results, [fast_mrz.get_details(p) for p in paths])
+
+    async def test_batch(self):
+        paths = [DATA_DIR / name for name in self.IMAGES] + [DATA_DIR / "missing.jpg"]
+        expected = fast_mrz.get_details_batch(paths)
+        self.assertEqual(await fast_mrz.get_details_batch_async(paths), expected)
+        # a generator is fine too
+        self.assertEqual(await fast_mrz.get_details_batch_async(p for p in paths), expected)
+        self.assertEqual(await fast_mrz.get_details_batch_async(paths, ignore_parse=True, workers=1),
+                         fast_mrz.get_details_batch(paths, ignore_parse=True, workers=1))
+
+    async def test_errors_propagate(self):
+        with self.assertRaises(ValueError):
+            await fast_mrz.get_details_async(DATA_DIR / "missing.jpg")
+        with self.assertRaises(ValueError):
+            await fast_mrz.read_async(b"not an image", input_type="bytes")
+
+    async def test_does_not_block_the_loop(self):
+        ticks = 0
+        done = asyncio.Event()
+
+        async def ticker():
+            nonlocal ticks
+            while not done.is_set():
+                ticks += 1
+                await asyncio.sleep(0.001)
+
+        task = asyncio.ensure_future(ticker())
+        await asyncio.sleep(0)
+        await fast_mrz.get_details_async(DATA_DIR / "chn_passport_scan.jpg")
+        done.set()
+        await task
+        self.assertGreater(ticks, 3)    # the loop kept running while the image was read
 
 
 if __name__ == "__main__":
