@@ -11,7 +11,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # cancel superseded runs on PR branches only; every commit on main gets a complete run (#71)
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
