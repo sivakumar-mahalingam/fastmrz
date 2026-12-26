@@ -27,6 +27,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `get_details` and `get_mrz_image` share the MRZ search with `read`. `get_mrz_image(..., input_type="text")` now
   raises a `ValueError` that says text input is not supported, instead of "Unsupported input_type"
+- A **Tests** GitHub Actions workflow runs the test suite on Python 3.8-3.13 (Linux, Windows, macOS) and the
+  strict documentation build on every pull request and push to `main` (#57)
 
 ### Planned
 
