@@ -28,9 +28,10 @@ If an image contains several MRZs (e.g. a scanned page with multiple documents),
 
 ## Feature Limitations
 
-### No Face Extraction
+### Face extraction finds the portrait only
 
-FastMRZ does not extract the photograph from the document. It only reads the MRZ.
+`get_face_image()` crops the holder's portrait. It does not compare faces or check that the photo is genuine. On a
+TD1 card the portrait is on the other side from the MRZ, so it is found only when both sides are in one image.
 
 ### No MRZ Generation
 
@@ -114,6 +115,7 @@ These limitations of 2.x no longer apply:
 - **No PDF support:** `input_type="pdf"`.
 - **No bulk processing:** `get_details_batch()`.
 - **No `get_mrz_image`:** implemented.
+- **No face extraction:** `get_face_image()`.
 - **Valid MRZs reported as invalid:** check rules now follow ICAO 9303 (e.g. `<` as an empty optional-data check digit).
 
 ---
@@ -122,7 +124,6 @@ These limitations of 2.x no longer apply:
 
 - [ ] Image enhancement model parameter
 - [ ] Text image enhancement model
-- [ ] Face image extraction
 
 ---
 

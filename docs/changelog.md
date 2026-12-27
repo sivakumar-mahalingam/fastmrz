@@ -35,6 +35,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Async methods `get_details_async`, `get_details_batch_async`, `read_async` and `get_mrz_image_async` for async
   web services (FastAPI, aiohttp). Each runs the synchronous method in the event loop's default thread pool, so the
   loop is not blocked during a read; arguments, results and exceptions are the same. No new dependency (#62)
+- `get_face_image()` (and `get_face_image_async()`) returns the holder's portrait as an upright BGR crop, or `None`.
+  The MRZ gives the document's orientation and scale; a bundled YuNet face detector (MIT licence, 230 KB, run with
+  OpenCV) finds the face, which must be where ICAO 9303 places the portrait: above the MRZ on the left for TD2, TD3,
+  MRV-A, MRV-B and the French ID card. On TD1 cards the portrait is on the other side, so it is found only when both
+  sides are in the image. Works for rotated and upside-down documents and for every image input type, including
+  PDF. The face detector is loaded on first use (#60)
 
 ### Changed
 
@@ -54,7 +60,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Image enhancement model parameter
 - Text image enhancement model
-- Face image extraction from documents
 
 ---
 

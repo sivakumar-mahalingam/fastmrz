@@ -1035,6 +1035,9 @@ class TestAsync(unittest.IsolatedAsyncioTestCase):
                          fast_mrz.get_details(TD3, "text", include_checkdigit=False))
         strip = await fast_mrz.get_mrz_image_async(DATA_DIR / "td3.jpg")
         self.assertTrue(np.array_equal(strip, fast_mrz.get_mrz_image(DATA_DIR / "td3.jpg")))
+        face = await fast_mrz.get_face_image_async(DATA_DIR / "td3.jpg")
+        self.assertTrue(np.array_equal(face, fast_mrz.get_face_image(DATA_DIR / "td3.jpg")))
+        self.assertIsNone(await fast_mrz.get_face_image_async(DATA_DIR / "nomrz.jpg"))
 
     async def test_strict(self):
         reader = FastMRZ()
@@ -1080,6 +1083,116 @@ class TestAsync(unittest.IsolatedAsyncioTestCase):
         done.set()
         await task
         self.assertGreater(ticks, 3)    # the loop kept running while the image was read
+
+
+class TestFaceImage(unittest.TestCase):
+    WITH_PORTRAIT = ["td3.jpg", "td2.jpg", "td1.jpg", "mrva.jpg", "mrvb.jpg", "passport_uk.jpg", "fra_id.jpg"]
+    ROTATIONS = {0: None, 90: cv2.ROTATE_90_CLOCKWISE, 180: cv2.ROTATE_180, 270: cv2.ROTATE_90_COUNTERCLOCKWISE}
+
+    def assertPortrait(self, face):
+        self.assertIsInstance(face, np.ndarray)
+        self.assertEqual(face.dtype, np.uint8)
+        self.assertEqual(face.ndim, 3)
+        self.assertEqual(face.shape[2], 3)
+        h, w = face.shape[:2]
+        self.assertGreater(h, w)            # portrait format
+        self.assertGreater(w, 50)
+        # the crop holds exactly one clear face
+        self.assertEqual(len(fast_mrz.face_detector(face)), 1)
+
+    @staticmethod
+    def landmarks(face):
+        """YuNet landmarks of the face in a crop: (eyes y, mouth y, eyes centre x, mouth centre x)."""
+        det = fast_mrz.face_detector.detector
+        det.setInputSize((face.shape[1], face.shape[0]))
+        f = det.detect(face)[1][0]
+        return (f[5] + f[7]) / 2, (f[11] + f[13]) / 2, (f[4] + f[6]) / 2, (f[10] + f[12]) / 2
+
+    def test_samples_all_rotations(self):
+        for name in self.WITH_PORTRAIT:
+            image = cv2.imread(str(DATA_DIR / name))
+            upright_face = fast_mrz.get_face_image(image, input_type="numpy")
+            self.assertPortrait(upright_face)
+            for angle, code in self.ROTATIONS.items():
+                with self.subTest(name=name, angle=angle):
+                    rotated = image if code is None else cv2.rotate(image, code)
+                    face = fast_mrz.get_face_image(rotated, input_type="numpy")
+                    self.assertPortrait(face)
+                    # returned upright: eyes above the mouth, and about the same crop as for the upright document
+                    eyes_y, mouth_y, eyes_x, mouth_x = self.landmarks(face)
+                    self.assertGreater(mouth_y - eyes_y, 0.1 * face.shape[0])
+                    self.assertLess(abs(mouth_x - eyes_x), 0.1 * face.shape[1])
+                    self.assertAlmostEqual(face.shape[1] / float(upright_face.shape[1]), 1.0, delta=0.1)
+
+    def test_no_portrait(self):
+        # no MRZ, and documents whose photo area holds no face (the Chinese samples have a grey blob)
+        for name in ["nomrz.jpg", "chn_passport_scan.jpg", "chn_passport_photo.jpg", "chn_passport_rotated.jpg",
+                     "chn_passport_lowres.jpg"]:
+            with self.subTest(name=name):
+                self.assertIsNone(fast_mrz.get_face_image(DATA_DIR / name))
+        self.assertIsNone(fast_mrz.get_face_image(np.full((600, 800, 3), 255, np.uint8), input_type="numpy"))
+
+    def face_box(self, image):
+        x, y, w, h, _ = fast_mrz.face_detector(image)[0]
+        return int(x - 0.4 * w), int(y - 0.6 * h), int(1.8 * w), int(2.2 * h)
+
+    def test_photo_removed(self):
+        image = cv2.imread(str(DATA_DIR / "td3.jpg"))
+        x, y, w, h = self.face_box(image)
+        image[y:y + h, x:x + w] = 255
+        self.assertIsNotNone(fast_mrz.read(image, input_type="numpy"))
+        self.assertIsNone(fast_mrz.get_face_image(image, input_type="numpy"))
+
+    def test_face_outside_photo_area(self):
+        # a face where the layout has no portrait (right of the MRZ's centre) is not the holder's photo
+        image = cv2.imread(str(DATA_DIR / "td3.jpg"))
+        x, y, w, h = self.face_box(image)
+        photo = image[y:y + h, x:x + w].copy()
+        image[y:y + h, x:x + w] = 255
+        x2 = image.shape[1] - w - 10
+        image[y:y + h, x2:x2 + w] = photo
+        self.assertEqual(len(fast_mrz.face_detector(image)), 1)
+        self.assertIsNotNone(fast_mrz.read(image, input_type="numpy"))
+        self.assertIsNone(fast_mrz.get_face_image(image, input_type="numpy"))
+
+    def test_input_types(self):
+        path = DATA_DIR / "td3.jpg"
+        expected = fast_mrz.get_face_image(path)
+        raw = path.read_bytes()
+        self.assertTrue(np.array_equal(fast_mrz.get_face_image(str(path)), expected))
+        self.assertTrue(np.array_equal(fast_mrz.get_face_image(raw, input_type="bytes"), expected))
+        self.assertTrue(np.array_equal(
+            fast_mrz.get_face_image(base64.b64encode(raw).decode(), input_type="base64"), expected))
+        # a grey image gives a 3-channel (grey) crop
+        gray = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+        face = fast_mrz.get_face_image(gray, input_type="numpy")
+        self.assertPortrait(face)
+        self.assertTrue(np.array_equal(face[:, :, 0], face[:, :, 2]))
+        # PDF pages are rendered in colour
+        face = fast_mrz.get_face_image(make_pdf(path), input_type="pdf")
+        self.assertPortrait(face)
+        self.assertGreater(float(np.abs(face[:, :, 0].astype(int) - face[:, :, 2].astype(int)).mean()), 5)
+        self.assertIsNone(fast_mrz.get_face_image(make_pdf(DATA_DIR / "nomrz.jpg"), input_type="pdf"))
+        with self.assertRaisesRegex(ValueError, "needs an image"):
+            fast_mrz.get_face_image(TD3, input_type="text")
+        with self.assertRaises(ValueError):
+            fast_mrz.get_face_image("does/not/exist.jpg")
+
+    def test_threads(self):
+        paths = [DATA_DIR / n for n in self.WITH_PORTRAIT] * 2
+        expected = [fast_mrz.get_face_image(p) for p in paths]
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            results = list(pool.map(fast_mrz.get_face_image, paths))
+        for got, want in zip(results, expected):
+            self.assertTrue(np.array_equal(got, want))
+
+    def test_face_detector_loaded_lazily(self):
+        reader = FastMRZ()
+        self.assertIsNone(reader._face_detector)
+        reader.get_details(DATA_DIR / "td3.jpg")
+        self.assertIsNone(reader._face_detector)
+        self.assertIsNotNone(reader.get_face_image(DATA_DIR / "td3.jpg"))
+        self.assertIsNotNone(reader._face_detector)
 
 
 if __name__ == "__main__":

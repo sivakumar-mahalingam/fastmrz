@@ -317,6 +317,61 @@ if strip is not None:
 
 ---
 
+### `get_face_image`
+
+```python
+get_face_image(
+    input_data: InputData,
+    input_type: InputType = "imagepath",
+    *,
+    strict: bool = False,
+) -> Optional[numpy.ndarray]
+```
+
+Return the holder's portrait from the document, for example to compare it with a selfie.
+
+**How it works:**
+
+1. The MRZ is read as in [`read`](#read). It gives the document's orientation and scale.
+2. The image is turned so the MRZ reads left to right. Rotated and upside-down documents come out upright.
+3. A face detector (YuNet, a 230 KB ONNX model bundled with FastMRZ and run with OpenCV) looks for faces.
+4. A face counts as the portrait only where ICAO 9303 places it:
+
+| `mrz_type` | Where the portrait must be |
+|---|---|
+| `TD3`, `TD2`, `MRVA`, `MRVB`, `FRA_ID` | Same side as the MRZ: left of the MRZ's centre and above it |
+| `TD1` | Front side, while the MRZ is on the back. Found only when both sides are in the image; any face outside the MRZ is accepted |
+
+5. The best face is cropped head and shoulders, and the crop never reaches into the MRZ.
+
+**Parameters:**
+
+As for `get_details`, including `strict`; `"text"` is not supported. PDF pages are rendered in colour at 200 dpi.
+
+**Returns:**
+
+The portrait as a BGR `uint8` array (3 channels, also for a greyscale input), upright. `None` when no MRZ is found,
+or no face is in the portrait area (for example a TD1 back side alone, or a photo too damaged to detect).
+
+**Raises:**
+
+- `ValueError`: the input cannot be read, or `input_type` is `"text"`.
+
+**Example:**
+
+```python
+import cv2
+
+face = fast_mrz.get_face_image("passport.jpg")
+if face is not None:
+    cv2.imwrite("portrait.jpg", face)
+```
+
+The face detector is loaded on the first call, so `FastMRZ()` stays as fast to create as before. It only finds the
+face; it does not compare faces or check that the photo is genuine.
+
+---
+
 ### `validate_mrz`
 
 ```python
@@ -366,10 +421,11 @@ await get_details_async(input_data, input_type="imagepath", ignore_parse=False, 
 await get_details_batch_async(inputs, input_type="imagepath", ignore_parse=False, include_checkdigit=True, workers=None, *, strict=False)
 await read_async(input_data, input_type="imagepath", *, strict=False)
 await get_mrz_image_async(input_data, input_type="imagepath", *, strict=False)
+await get_face_image_async(input_data, input_type="imagepath", *, strict=False)
 ```
 
-Async variants of [`get_details`](#get_details), [`get_details_batch`](#get_details_batch), [`read`](#read) and
-[`get_mrz_image`](#get_mrz_image) for async web services (FastAPI, aiohttp, ...). Calling a synchronous method
+Async variants of [`get_details`](#get_details), [`get_details_batch`](#get_details_batch), [`read`](#read),
+[`get_mrz_image`](#get_mrz_image) and [`get_face_image`](#get_face_image) for async web services (FastAPI, aiohttp, ...). Calling a synchronous method
 there blocks the event loop for the whole read, about 0.05-1 s per image, so every other request waits.
 
 Each async method runs its synchronous method in the event loop's default thread pool (`asyncio.to_thread` on
