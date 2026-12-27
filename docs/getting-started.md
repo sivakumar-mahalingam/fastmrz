@@ -79,13 +79,23 @@ print(text)
     "expiry_date": "2017-04-22",
     "optional_data": "",
     "mrz_text": "P<GBRPUDARSAN<<HENERT<<<<<<<<<<<<<<<<<<<<<<<\n7077979792GBR9505209M1704224<<<<<<<<<<<<<<00",
-    "status": "SUCCESS"
+    "status": "SUCCESS",
+    "document_number_check": "PASS",
+    "birth_date_check": "PASS",
+    "expiry_date_check": "PASS",
+    "optional_data_check": "PASS",
+    "final_check": "PASS"
 }
 P<GBRPUDARSAN<<HENERT<<<<<<<<<<<<<<<<<<<<<<<
 7077979792GBR9505209M1704224<<<<<<<<<<<<<<00
 ```
 
-One `FastMRZ` instance loads the model once and can be shared across threads, so create it once and reuse it.
+`include_checkdigit=False` leaves out the check digits themselves; the `*_check` keys with each check's result are
+always included.
+
+One `FastMRZ` instance loads the model once and can be shared across threads, so create it once and reuse it. The
+[Usage Guide](usage.md) shows the other tasks: batches, async services, strict mode, the MRZ position and the
+holder's portrait.
 
 ### Custom recogniser model
 
@@ -144,6 +154,7 @@ python -m unittest tests.test_fastmrz
 
 ## Next Steps
 
+- Read the [Usage Guide](usage.md)
 - Learn about [supported document types](supported-documents.md)
 - Explore the [processing pipeline](how-it-works.md)
 - Check the [API reference](api-reference.md) for detailed method documentation

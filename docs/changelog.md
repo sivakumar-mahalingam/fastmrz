@@ -8,53 +8,61 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+Planned as **3.2.0**: new features and no breaking API change. FastMRZ can now return the MRZ position, the holder's
+portrait and a `PASS`/`FAIL` result per check digit, has a strict mode and async methods, reads the French ID card,
+builds MRZs, and renders PDFs with pypdfium2 instead of PyMuPDF. See [Upgrading from 3.1](#from-31-to-32) before
+updating.
+
 ### Added
 
 - `FastMRZ.read()` returns a frozen `MRZReading` with the MRZ lines and their position in the image: one quad per
   line in text orientation (also for upside-down documents), tight quads around the characters (`None` for a line
   that cannot be measured), an estimate of the character pitch in pixels, overall and per-line recogniser
   confidence, and for PDF input the page index and rendered image size. `to_dict()` gives a JSON-serialisable
-  form (#47)
-- `strict` keyword argument on `get_details`, `get_details_batch`, `read` and `get_mrz_image` (default `False`).
-  With `strict=True` the MRZ is returned as read: no character is changed to make a check digit pass and the
-  issuing state is not aligned with the nationality, so a misread field gives `status: "FAILURE"` instead of a
-  guessed value. Line length and the character type of each position are still enforced. A strict read that fails
-  a check tries more detector settings before giving up, so it can take longer than a default read (#55)
+  form (#47, #48)
+- `strict` keyword argument on `get_details`, `get_details_batch`, `read`, `get_mrz_image` and `get_face_image`
+  (default `False`). With `strict=True` the MRZ is returned as read: no character is changed to make a check digit
+  pass and the issuing state is not aligned with the nationality, so a misread field gives `status: "FAILURE"`
+  instead of a guessed value. Line length and the character type of each position are still enforced. A strict
+  read that fails a check tries more detector settings before giving up, so it can take longer than a default
+  read (#55)
 - `*_check` keys in the `get_details` result (`document_number_check`, `birth_date_check`, `expiry_date_check`,
-  `optional_data_check` for TD3, `final_check` for TD1/TD2/TD3), each `"PASS"` or `"FAIL"`, so every failing check
-  digit can be seen, not only the first one in `status_message`. They come after the existing keys, which are
-  unchanged (#58)
-- Documentation is published on Read the Docs at https://fastmrz.readthedocs.io/, linked from the README badge and
-  the `Documentation` project URL on PyPI
+  `optional_data_check` for TD3, `final_check` for TD1/TD2/TD3/FRA_ID), each `"PASS"` or `"FAIL"`, so every failing
+  check digit can be seen, not only the first one in `status_message`. They come after the existing keys, which are
+  unchanged, and are included also with `include_checkdigit=False` (#58)
 - `generate_mrz()` builds the MRZ of a TD1, TD2, TD3, MRVA or MRVB document from its fields, with every check digit
   computed. Its arguments match the keys of the `get_details` result, so the two round-trip (#59)
+- `get_face_image()` returns the holder's portrait as an upright BGR crop, or `None`. The MRZ gives the document's
+  orientation and scale; a bundled YuNet face detector (MIT licence, 230 KB, run with OpenCV) finds the face, which
+  must be where ICAO 9303 places the portrait: above the MRZ on the left for TD2, TD3, MRV-A, MRV-B and the French ID
+  card. On TD1 cards the portrait is on the other side, so it is found only when both sides are in the image. Works
+  for rotated and upside-down documents and for every image input type, including PDF. The face detector is loaded
+  on first use (#60)
 - French national identity card (1995-2021) as `mrz_type: "FRA_ID"`: a 2 x 36 MRZ with a national, non-ICAO layout
   that was read as TD2 and failed. Its check digits are validated and used by the repair step; the result has the
   TD2 keys (`nationality_code`, `expiry_date` and `optional_data` are `""`) plus `issue_date` and
   `administrative_code`. National layouts are added as entries in the parser's format tables (#61)
-- Async methods `get_details_async`, `get_details_batch_async`, `read_async` and `get_mrz_image_async` for async
-  web services (FastAPI, aiohttp). Each runs the synchronous method in the event loop's default thread pool, so the
-  loop is not blocked during a read; arguments, results and exceptions are the same. No new dependency (#62)
-- `get_face_image()` (and `get_face_image_async()`) returns the holder's portrait as an upright BGR crop, or `None`.
-  The MRZ gives the document's orientation and scale; a bundled YuNet face detector (MIT licence, 230 KB, run with
-  OpenCV) finds the face, which must be where ICAO 9303 places the portrait: above the MRZ on the left for TD2, TD3,
-  MRV-A, MRV-B and the French ID card. On TD1 cards the portrait is on the other side, so it is found only when both
-  sides are in the image. Works for rotated and upside-down documents and for every image input type, including
-  PDF. The face detector is loaded on first use (#60)
+- Async methods `get_details_async`, `get_details_batch_async`, `read_async`, `get_mrz_image_async` and
+  `get_face_image_async` for async web services (FastAPI, aiohttp). Each runs the synchronous method in the event
+  loop's default thread pool, so the loop is not blocked during a read; arguments, results and exceptions are the
+  same. No new dependency (#60, #62)
+- Documentation on Read the Docs at https://fastmrz.readthedocs.io/, linked from the README badge and the
+  `Documentation` project URL on PyPI, with a new Usage Guide and FAQ (#75)
 
 ### Changed
 
-- `get_details` and `get_mrz_image` share the MRZ search with `read`. `get_mrz_image(..., input_type="text")` now
-  raises a `ValueError` that says text input is not supported, instead of "Unsupported input_type"
-- A **Tests** GitHub Actions workflow runs the test suite on Python 3.8-3.13 (Linux, Windows, macOS) and the
-  strict documentation build on every pull request and push to `main` (#57)
 - **PDF pages are rendered with pypdfium2 instead of PyMuPDF.** pypdfium2 (Google's PDFium, BSD-3-Clause /
-  Apache-2.0) replaces PyMuPDF (AGPL-3.0), so PDF support has no copyleft licence and is part of the default install:
-  `pip install fastmrz` is enough for `input_type="pdf"`. The `pdf` extra is kept as an empty alias, so
+  Apache-2.0) replaces PyMuPDF (AGPL-3.0), so PDF support has no copyleft licence and stays part of the default
+  install: `pip install fastmrz` is enough for `input_type="pdf"`. The `pdf` extra is kept as an empty alias, so
   `pip install "fastmrz[pdf]"` keeps working. Pages, page index and rendered image size are the same as before.
   PDFium is not thread-safe, so rendering is serialised by a lock; detection and recognition stay parallel (#63, #68)
-- The README and docs state that the bundled model `mrz_rec.onnx` is Apache-2.0 and was trained on synthetic data
-  only (#63)
+- `get_details` and `get_mrz_image` share the MRZ search with `read`. `get_mrz_image(..., input_type="text")` now
+  raises a `ValueError` that says text input is not supported, instead of "Unsupported input_type"
+- The README is shorter: the API tables, output fields, pipeline and FAQ moved to the documentation. The README and
+  docs state that the bundled model `mrz_rec.onnx` is Apache-2.0 and was trained on synthetic data only (#63, #75)
+- A **Tests** GitHub Actions workflow runs the test suite on Python 3.8-3.13 (Linux, Windows, macOS) and the strict
+  documentation build on every pull request and push to `main`. Runs on `main` are no longer cancelled by the next
+  push (#57, #71)
 
 ### Planned
 
@@ -193,6 +201,7 @@ Complete rewrite of the reading pipeline. The public API is unchanged.
 
 | Version | Release Date | Key Features |
 |---------|--------------|--------------|
+| 3.2.0 | Unreleased | `read`, `get_face_image`, strict mode, per-check results, async methods, `generate_mrz`, French ID card, pypdfium2 |
 | 3.1.1 | 2026-11-21 | Relicensed from AGPL-3.0 to Apache-2.0 |
 | 3.1.0 | 2026-11-21 | PDF support by default, updated recogniser model, security policy, issue and PR templates |
 | 3.0.0 | 2026-11-21 | Tesseract removed, built-in ONNX recogniser, PDF and batch input |
@@ -203,6 +212,20 @@ Complete rewrite of the reading pipeline. The public API is unchanged.
 ---
 
 ## Migration Guide
+
+### From 3.1 to 3.2
+
+The API is unchanged and every new argument is optional. Check these points:
+
+1. **New keys in `get_details` results:** `document_number_check`, `birth_date_check`, `expiry_date_check`,
+   `optional_data_check` and `final_check` are added after the existing keys. Code that compares the whole result
+   dict, or expects an exact set of keys, needs updating.
+2. **New `mrz_type` `"FRA_ID"`:** French ID cards issued 1995-2021 were returned as a failing `TD2`; they are now
+   `FRA_ID` with `SUCCESS` when valid. Code that branches on `mrz_type` should handle it.
+3. **PyMuPDF is no longer installed:** PDF rendering uses pypdfium2. If your own code imports `pymupdf` or `fitz`
+   and relied on FastMRZ installing it, add it to your own dependencies.
+4. **`get_mrz_image(..., input_type="text")`** raises a `ValueError` with a clearer message; it raised a
+   `ValueError` before too.
 
 ### From 2.x to 3.0
 
@@ -240,6 +263,15 @@ Version 2.1 is backward compatible with 2.0. New features are additive:
 ---
 
 ## Release Process
+
+Steps for a maintainer to publish the [Unreleased] changes:
+
+1. Set the version (for example `3.2.0`) in `pyproject.toml` and `fastmrz/__init__.py`, then run `uv lock`.
+2. In this file, rename `## [Unreleased]` to `## [3.2.0] - YYYY-MM-DD`, add an empty `## [Unreleased]` above it,
+   and set the date in the Version Summary table.
+3. Merge to `main`, tag `v3.2.0`, and create the GitHub release with this section as its notes.
+4. Build and upload: `uv build`, then `uv publish` (or `twine upload dist/*`).
+5. Read the Docs builds `stable` from the new tag.
 
 Releases are published to PyPI. To install a specific version:
 

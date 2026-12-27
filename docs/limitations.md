@@ -16,9 +16,9 @@ Known weak spots:
 
 **Recommendation:** capture the document so the MRZ is reasonably sharp and its characters are at least ~10 px tall. Rotation, perspective, moderate blur, JPEG compression, dim lighting and noise are handled.
 
-### No confidence scores
+### Uncertain readings are rejected
 
-The recogniser's confidence is used internally to choose between readings, but it is not exposed. Readings that are too uncertain are rejected and reported as `"No MRZ detected"` instead of returned.
+Readings that are too uncertain are reported as `"No MRZ detected"` instead of returned. For an accepted reading, `read()` gives the recogniser confidence overall and per line; `get_details` does not include it.
 
 ### One MRZ per image
 
@@ -33,9 +33,9 @@ If an image contains several MRZs (e.g. a scanned page with multiple documents),
 `get_face_image()` crops the holder's portrait. It does not compare faces or check that the photo is genuine. On a
 TD1 card the portrait is on the other side from the MRZ, so it is found only when both sides are in one image.
 
-### No MRZ Generation
+### MRZ generation covers ICAO formats only
 
-FastMRZ cannot generate MRZ text from structured data. It only parses existing MRZ text.
+`generate_mrz()` builds TD1, TD2, TD3, MRVA and MRVB. It does not build the French ID card (FRA_ID) layout.
 
 ### Text input is not auto-corrected
 
@@ -65,9 +65,9 @@ There is no validation that checks relationships between fields:
 - Document code vs. document type consistency
 - Optional data format validation
 
-### First problem only
+### One status message
 
-When validation fails, `status_message` names the first problem found, not every failing check digit.
+When validation fails, `status_message` names the first problem found. Use the `*_check` keys to see every failing check digit.
 
 ---
 
@@ -105,9 +105,9 @@ The package does not sanitize or redact MRZ data in its return values. Take care
 
 ---
 
-## Resolved in v3
+## Resolved since 2.x
 
-These limitations of 2.x no longer apply:
+These limitations of earlier versions no longer apply:
 
 - **Tesseract dependency:** removed in v3. There is no system dependency and no `mrz.traineddata` to install.
 - **Rotated or skewed images:** detection works at any rotation, skew and perspective.
@@ -116,6 +116,9 @@ These limitations of 2.x no longer apply:
 - **No bulk processing:** `get_details_batch()`.
 - **No `get_mrz_image`:** implemented.
 - **No face extraction:** `get_face_image()`.
+- **No confidence scores:** `read()` returns them.
+- **No MRZ generation:** `generate_mrz()`.
+- **Only the first failing check reported:** the `*_check` keys report every check digit.
 - **Valid MRZs reported as invalid:** check rules now follow ICAO 9303 (e.g. `<` as an empty optional-data check digit).
 
 ---

@@ -155,9 +155,12 @@ fastmrz/
 │   ├── recognizer.py        # ONNX CTC line recogniser
 │   ├── parser.py            # Format detection, repair, check digits, parsing
 │   ├── generator.py         # generate_mrz: MRZ lines from structured data
+│   ├── face.py              # get_face_image: portrait search from the MRZ geometry
 │   ├── py.typed             # Type hint marker
 │   └── model/
-│       └── mrz_rec.onnx     # ONNX line recogniser
+│       ├── mrz_rec.onnx                          # ONNX line recogniser
+│       ├── face_detection_yunet_2023mar.onnx     # YuNet face detector (MIT)
+│       └── LICENSE-face_detection_yunet.txt      # Its licence
 ├── tests/
 │   └── test_fastmrz.py      # Unit tests
 ├── .github/workflows/       # CI: tests and docs build, CodeQL, dependency review
@@ -224,7 +227,8 @@ Based on the project's TODO list, here are some areas where contributions are es
 ### High Priority
 
 - **Image Enhancement**: Add preprocessing options for low-quality images
-- **Documentation Website**: Help build and maintain the MkDocs site
+- **More national layouts**: Non-ICAO MRZ layouts, added as entries in the parser's format tables (see FRA_ID)
+- **Test images**: Synthetic or specimen documents for formats and capture conditions not yet covered
 
 ### Low Priority
 
@@ -247,8 +251,8 @@ Documentation files are in the `docs/` directory and use Markdown format.
 ### Building the Documentation Site
 
 ```bash
-# Install MkDocs and plugins
-pip install mkdocs mkdocs-material mkdocstrings[python]
+# Install MkDocs and plugins (the same versions Read the Docs uses)
+pip install -r docs/requirements.txt
 
 # Serve locally
 mkdocs serve

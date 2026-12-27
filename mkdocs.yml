@@ -78,10 +78,12 @@ nav:
       - Supported Documents: supported-documents.md
       - Input Formats: input-formats.md
   - User Guide:
+      - Usage Guide: usage.md
       - How It Works: how-it-works.md
       - Checksum Validation: checksum-validation.md
   - API Reference: api-reference.md
   - Limitations: limitations.md
+  - FAQ: faq.md
   - Contributing: contributing.md
   - Changelog: changelog.md
 
