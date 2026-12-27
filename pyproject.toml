@@ -48,14 +48,13 @@ keywords = [
 dependencies = [
     "numpy",
     "opencv-python-headless>=4.8",
+    "pypdfium2>=4.18",   # PDF input (BSD-3-Clause / Apache-2.0)
 ]
 
 [project.optional-dependencies]
-# PDF input (input_type="pdf"). PyMuPDF is AGPL-3.0, so it is opt-in: pip install "fastmrz[pdf]"
-pdf = [
-    # 1.26.5 and 1.26.6 are affected by GHSA-cxqh-p2w9-fmr7 (path traversal, fixed in 1.26.7)
-    "pymupdf>=1.23,!=1.26.5,!=1.26.6",
-]
+# PDF input is part of the default install since pypdfium2 replaced PyMuPDF (#68).
+# The empty extra is kept so existing `pip install "fastmrz[pdf]"` commands still work.
+pdf = []
 
 [project.urls]
 Homepage = "https://github.com/sivakumar-mahalingam/fastmrz/"

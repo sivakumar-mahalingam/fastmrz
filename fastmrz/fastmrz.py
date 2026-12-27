@@ -5,6 +5,7 @@ import asyncio
 import base64
 import functools
 import os
+import threading
 import warnings
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -42,6 +43,7 @@ Quad = Tuple[Point, Point, Point, Point]
 _NO_MRZ = {"status": "FAILURE", "status_message": "No MRZ detected"}
 _MAX_EDITS = 6
 _PDF_DPI = 200
+_PDFIUM_LOCK = threading.Lock()   # PDFium is not thread-safe
 
 
 @dataclass(frozen=True)
@@ -226,27 +228,41 @@ class FastMRZ:
 
     @staticmethod
     def _pdf_pages(input_data, dpi=_PDF_DPI, max_pages=10):
-        """Render PDF pages (path or bytes) to grey images with PyMuPDF."""
+        """Render PDF pages (path or bytes) to grey images with pypdfium2.
+
+        PDFium is not thread-safe, so every PDFium call runs under ``_PDFIUM_LOCK``. The lock is
+        released before each page is yielded: only rendering is serialised, detection and
+        recognition of the pages stay parallel in ``get_details_batch``.
+        """
         try:
-            import pymupdf
+            import pypdfium2 as pdfium  # type: ignore[import-untyped]
         except ImportError:
+            raise ValueError('PDF input needs pypdfium2: pip install pypdfium2')
+        if not isinstance(input_data, (bytes, bytearray)):
+            input_data = os.fspath(input_data)
+        with _PDFIUM_LOCK:
             try:
-                import fitz as pymupdf    # PyMuPDF < 1.24 only provides the "fitz" name
-            except ImportError:
-                raise ValueError('PDF input needs PyMuPDF: pip install "fastmrz[pdf]"')
+                doc = pdfium.PdfDocument(bytes(input_data) if isinstance(input_data, bytearray) else input_data)
+            except Exception:
+                raise ValueError("Input is not a valid PDF.")
+            n_pages = min(len(doc), max_pages)
         try:
-            if isinstance(input_data, (bytes, bytearray)):
-                doc = pymupdf.open(stream=bytes(input_data), filetype="pdf")
-            else:
-                doc = pymupdf.open(os.fspath(input_data))
-        except Exception:
-            raise ValueError("Input is not a valid PDF.")
-        with doc:
-            for i, page in enumerate(doc):
-                if i >= max_pages:
-                    break
-                pix = page.get_pixmap(dpi=dpi, colorspace=pymupdf.csGRAY)
-                yield np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, pix.n)[:, :, 0].copy()
+            for i in range(n_pages):
+                with _PDFIUM_LOCK:
+                    page = doc[i]
+                    try:
+                        bitmap = page.render(scale=dpi / 72, grayscale=True)
+                        try:
+                            arr = bitmap.to_numpy()
+                            gray = (arr[:, :, 0] if arr.ndim == 3 else arr).copy()
+                        finally:
+                            bitmap.close()
+                    finally:
+                        page.close()
+                yield gray
+        finally:
+            with _PDFIUM_LOCK:
+                doc.close()
 
     # ---------------------------------------------------------------- reading
     def _evaluate(self, gray, candidates, strict=False):
@@ -458,7 +474,7 @@ class FastMRZ:
 
         Raises:
             ValueError: The input cannot be read (missing file, undecodable image,
-                bad base64, unsupported ``input_type``, PDF without PyMuPDF).
+                bad base64, unsupported ``input_type``, PDF without pypdfium2).
         """
         if input_type == "text":
             lines = parser.clean_text(input_data)

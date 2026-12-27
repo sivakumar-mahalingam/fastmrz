@@ -1,16 +1,19 @@
 import asyncio
 import base64
 import dataclasses
+import io
 import json
+import os
+import tempfile
 import unittest
 import warnings
-from unittest import mock
 from unittest import mock
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import cv2
 import numpy as np
+import pypdfium2 as pdfium
 
 import fastmrz.fastmrz as fastmrz_module
 from fastmrz import FastMRZ, MRZReading, generate_mrz
@@ -41,14 +44,23 @@ CHN = {
 
 fast_mrz = FastMRZ()
 
-try:
-    import pymupdf
-except ImportError:
-    try:
-        import fitz as pymupdf    # PyMuPDF < 1.24 only provides the "fitz" name
-    except ImportError:
-        pymupdf = None            # PDF support is optional: pip install "fastmrz[pdf]"
-needs_pymupdf = unittest.skipIf(pymupdf is None, 'PyMuPDF is not installed (pip install "fastmrz[pdf]")')
+
+
+def make_pdf(*images, size=(600, 420)):
+    """PDF with a blank cover page, then one page per JPEG image (page size in points)."""
+    doc = pdfium.PdfDocument.new()
+    doc.new_page(*size)    # cover page without an MRZ
+    for path in images:
+        page = doc.new_page(*size)
+        image = pdfium.PdfImage.new(doc)
+        image.load_jpeg(str(path))
+        image.set_matrix(pdfium.PdfMatrix().scale(*size))
+        page.insert_obj(image)
+        page.gen_content()
+    buf = io.BytesIO()
+    doc.save(buf)
+    doc.close()
+    return buf.getvalue()
 
 
 class TestImages(unittest.TestCase):
@@ -146,26 +158,43 @@ class TestImages(unittest.TestCase):
         gray = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
         self.assertEqual(fast_mrz.get_details(gray, input_type="numpy", ignore_parse=True), UK)
 
-    def test_pdf_without_pymupdf(self):
-        # PyMuPDF is optional: without it PDF input raises a ValueError that says how to install it
-        with mock.patch.dict("sys.modules", {"pymupdf": None, "fitz": None}):
-            with self.assertRaisesRegex(ValueError, r'pip install "fastmrz\[pdf\]"'):
+    def test_pdf_without_pypdfium2(self):
+        # pypdfium2 is a dependency; if it is missing anyway, PDF input raises a ValueError that says how to install it
+        with mock.patch.dict("sys.modules", {"pypdfium2": None}):
+            with self.assertRaisesRegex(ValueError, r"pip install pypdfium2"):
                 fast_mrz.get_details(b"%PDF-1.4", input_type="pdf")
             result = fast_mrz.get_details_batch([b"%PDF-1.4"], input_type="pdf", workers=1)[0]
             self.assertEqual(result["status"], "FAILURE")
 
-    @needs_pymupdf
     def test_pdf_input(self):
-        path = DATA_DIR / "passport_uk.jpg"
-        doc = pymupdf.open()
-        blank = doc.new_page()
-        blank.insert_text((72, 72), "cover page")
-        page = doc.new_page(width=600, height=420)
-        page.insert_image(page.rect, filename=str(path))
-        pdf = doc.tobytes()
+        pdf = make_pdf(DATA_DIR / "passport_uk.jpg")
         self.assertEqual(fast_mrz.get_details(pdf, input_type="pdf", ignore_parse=True), UK)
+        self.assertEqual(fast_mrz.get_details(bytearray(pdf), input_type="pdf", ignore_parse=True), UK)
         with self.assertRaises(ValueError):
             fast_mrz.get_details(b"not a pdf", input_type="pdf")
+
+    def test_pdf_path(self):
+        fd, path = tempfile.mkstemp(suffix=".pdf")
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(make_pdf(DATA_DIR / "td1.jpg"))
+            self.assertEqual(fast_mrz.get_details(path, input_type="pdf", ignore_parse=True), TD1)
+            self.assertEqual(fast_mrz.get_details(Path(path), input_type="pdf", ignore_parse=True), TD1)
+        finally:
+            os.remove(path)
+
+    def test_pdf_max_pages(self):
+        # only the first 10 pages are read: an MRZ on page 11 is not found
+        pdf = make_pdf(*([DATA_DIR / "nomrz.jpg"] * 9 + [DATA_DIR / "passport_uk.jpg"]))
+        self.assertEqual(fast_mrz.get_details(pdf, input_type="pdf")["status"], "FAILURE")
+
+    def test_pdf_threads(self):
+        # PDFium is not thread-safe: rendering is serialised by a lock, so parallel PDF reads must all succeed
+        names = ["passport_uk.jpg", "td1.jpg", "td3.jpg", "chn_passport_scan.jpg"]
+        expected = [UK, TD1, TD3, CHN["chn_passport_scan.jpg"]]
+        pdfs = [make_pdf(DATA_DIR / n) for n in names] * 3
+        results = fast_mrz.get_details_batch(pdfs, input_type="pdf", ignore_parse=True, workers=8)
+        self.assertEqual(results, expected * 3)
 
     def test_invalid_input(self):
         with self.assertRaises(ValueError):
@@ -301,13 +330,8 @@ class TestRead(unittest.TestCase):
                              input_type="numpy").char_pitch_px
         self.assertAlmostEqual(half / full, 0.5, delta=0.01)
 
-    @needs_pymupdf
     def test_read_pdf(self):
-        doc = pymupdf.open()
-        doc.new_page().insert_text((72, 72), "cover page")
-        page = doc.new_page(width=600, height=420)
-        page.insert_image(page.rect, filename=str(DATA_DIR / "passport_uk.jpg"))
-        res = fast_mrz.read(doc.tobytes(), input_type="pdf")
+        res = fast_mrz.read(make_pdf(DATA_DIR / "passport_uk.jpg"), input_type="pdf")
         self.assertEqual(res.text, UK)
         self.assertEqual(res.page, 1)
         # coordinates refer to the page rendered at 200 dpi

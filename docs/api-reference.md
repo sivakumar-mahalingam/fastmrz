@@ -92,7 +92,7 @@ Read and parse the MRZ of one document.
 
 **Raises:**
 
-- `ValueError`: the input cannot be read (missing file, undecodable image, bad base64, unsupported `input_type`, PDF input without PyMuPDF installed).
+- `ValueError`: the input cannot be read (missing file, undecodable image, bad base64, unsupported `input_type`, PDF input without pypdfium2 installed).
 
 **Examples:**
 
@@ -732,7 +732,7 @@ Inputs that cannot be read raise `ValueError` with a descriptive message:
 | `numpy` | `Input is not a valid NumPy array.` / `Input is not a valid image.` (empty or wrong shape) |
 | `base64` | `Input is not a valid base64 string.` / `Input is not a valid image.` |
 | `bytes` | `Input is not a valid image.` |
-| `pdf` | `Input is not a valid PDF.` / `PDF input needs PyMuPDF: pip install "fastmrz[pdf]"` (PyMuPDF is optional) |
+| `pdf` | `Input is not a valid PDF.` / `PDF input needs pypdfium2: pip install pypdfium2` (only if pypdfium2 was removed; it is a dependency) |
 | anything else | `Unsupported input_type: <value>` |
 
 ---
