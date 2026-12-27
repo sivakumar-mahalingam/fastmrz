@@ -1,4 +1,4 @@
 ﻿# Python 3.8+
 numpy
 opencv-python-headless>=4.8
-# PDF input is optional: pip install "fastmrz[pdf]" (PyMuPDF, AGPL-3.0)
+pypdfium2>=4.18

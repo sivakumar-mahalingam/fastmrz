@@ -59,7 +59,7 @@ The code lives in four modules:
 
 ### Step 1: Input loading
 
-Every image input (`imagepath`, `numpy`, `base64`, `bytes`, `pdf`) is decoded with OpenCV (PDF pages are rendered at 200 dpi with PyMuPDF) and converted to a greyscale `uint8` image. `text` input skips straight to parsing.
+Every image input (`imagepath`, `numpy`, `base64`, `bytes`, `pdf`) is decoded with OpenCV (PDF pages are rendered at 200 dpi with pypdfium2) and converted to a greyscale `uint8` image. `text` input skips straight to parsing.
 
 ### Step 2: Detection
 
@@ -158,7 +158,7 @@ All ICAO 9303 check digits are verified with the 7-3-1 weighting (see [Checksum 
 | `numpy` | Uses the array directly (BGR colour or greyscale) |
 | `base64` | Strips an optional `data:` prefix, decodes, then decodes the image |
 | `bytes` | Decodes the encoded image (JPEG, PNG, ...) |
-| `pdf` | Renders up to 10 pages with PyMuPDF; the first page with an MRZ wins |
+| `pdf` | Renders up to 10 pages with pypdfium2; the first page with an MRZ wins |
 | `text` | Skips image processing; parses the MRZ text directly (no auto-correction) |
 
 ---
@@ -189,7 +189,7 @@ All ICAO 9303 check digits are verified with the 7-3-1 weighting (see [Checksum 
 }
 ```
 
-Inputs that cannot be read at all (missing file, undecodable image, bad base64, unsupported `input_type`, PDF without PyMuPDF) raise `ValueError`. `get_details_batch` turns those into `FAILURE` entries instead.
+Inputs that cannot be read at all (missing file, undecodable image, bad base64, unsupported `input_type`, PDF without pypdfium2) raise `ValueError`. `get_details_batch` turns those into `FAILURE` entries instead.
 
 ---
 
@@ -198,7 +198,7 @@ Inputs that cannot be read at all (missing file, undecodable image, bad base64, 
 - **Model loading:** the ONNX model is read once in `FastMRZ()`. Each thread gets its own OpenCV network, so one instance can be shared across threads.
 - **Speed:** about 0.11 s per image on average on a CPU. Most images are settled by the first detector stage.
 - **Batching:** `get_details_batch` processes inputs on a thread pool (up to 8 workers by default).
-- **Minimal dependencies:** only `numpy` and `opencv-python-headless`; `pymupdf` for PDF input is optional (`pip install "fastmrz[pdf]"`).
+- **Minimal dependencies:** `numpy`, `opencv-python-headless` and `pypdfium2` (PDF input).
 
 ---
 

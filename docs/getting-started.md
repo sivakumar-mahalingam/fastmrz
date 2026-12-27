@@ -11,7 +11,7 @@ This guide covers installing FastMRZ and checking that it works.
 | Python | 3.8 or newer | 3.8, 3.9, 3.10, 3.11, 3.12, 3.13 |
 | numpy | any version that matches your OpenCV | 1.24.4 to 2.5.5 |
 | opencv-python-headless | 4.8 or newer | 4.8.1, 5.0.0, 5.1.0 |
-| PyMuPDF (optional, PDF input) | 1.23 or newer, except 1.26.5 and 1.26.6 (security advisory) | 1.23.26, 1.24.11, 1.26.4, 2.1 |
+| pypdfium2 (PDF input) | 4.18 or newer | 4.18.0, 5.16.1 |
 
 FastMRZ is pure Python. It needs no system packages, no PyTorch and no GPU: the MRZ recogniser is a 2.5 MB ONNX model that ships inside the package and runs through OpenCV.
 
@@ -44,13 +44,7 @@ FastMRZ is pure Python. It needs no system packages, no PyTorch and no GPU: the 
 
 ### PDF input
 
-PDF input (`input_type="pdf"`) needs [PyMuPDF](https://pymupdf.readthedocs.io/), installed with the `pdf` extra:
-
-```bash
-pip install "fastmrz[pdf]"
-```
-
-PyMuPDF is licensed under AGPL-3.0 (or a commercial licence from Artifex), which is why it is not installed by default. Without it every other input type works, and PDF input raises `ValueError('PDF input needs PyMuPDF: pip install "fastmrz[pdf]"')`.
+PDF input (`input_type="pdf"`) works with a plain `pip install fastmrz`. Pages are rendered with [pypdfium2](https://pypi.org/project/pypdfium2/) (BSD-3-Clause / Apache-2.0), which is installed automatically. The `pdf` extra (`pip install "fastmrz[pdf]"`) is kept for existing install commands and adds nothing.
 
 ---
 
@@ -121,9 +115,9 @@ fast_mrz = FastMRZ()
 |---------|---------|---------|
 | `numpy` | any matching OpenCV | Image arrays |
 | `opencv-python-headless` | >= 4.8 | Image processing, MRZ detection, ONNX inference (`cv2.dnn`) |
-| `pymupdf` (optional, `pdf` extra) | >= 1.23, != 1.26.5, != 1.26.6 | PDF rendering for `input_type="pdf"` |
+| `pypdfium2` | >= 4.18 | PDF rendering for `input_type="pdf"` |
 
-The required packages are installed automatically by pip; `pymupdf` only with `pip install "fastmrz[pdf]"`.
+All packages are installed automatically by pip.
 
 ---
 

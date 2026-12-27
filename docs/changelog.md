@@ -42,10 +42,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   raises a `ValueError` that says text input is not supported, instead of "Unsupported input_type"
 - A **Tests** GitHub Actions workflow runs the test suite on Python 3.8-3.13 (Linux, Windows, macOS) and the
   strict documentation build on every pull request and push to `main` (#57)
-- **PDF support is optional again.** PyMuPDF (AGPL-3.0) is no longer installed by default, so a plain
-  `pip install fastmrz` no longer pulls in an AGPL-licensed package. Install `pip install "fastmrz[pdf]"` for
-  `input_type="pdf"`; without it PDF input raises `ValueError('PDF input needs PyMuPDF: pip install "fastmrz[pdf]"')`.
-  The README and docs state that the bundled model `mrz_rec.onnx` is Apache-2.0 and was trained on synthetic data
+- **PDF pages are rendered with pypdfium2 instead of PyMuPDF.** pypdfium2 (Google's PDFium, BSD-3-Clause /
+  Apache-2.0) replaces PyMuPDF (AGPL-3.0), so PDF support has no copyleft licence and is part of the default install:
+  `pip install fastmrz` is enough for `input_type="pdf"`. The `pdf` extra is kept as an empty alias, so
+  `pip install "fastmrz[pdf]"` keeps working. Pages, page index and rendered image size are the same as before.
+  PDFium is not thread-safe, so rendering is serialised by a lock; detection and recognition stay parallel (#63, #68)
+- The README and docs state that the bundled model `mrz_rec.onnx` is Apache-2.0 and was trained on synthetic data
   only (#63)
 
 ### Planned
@@ -210,7 +212,7 @@ Version 3.0 keeps the 2.x API, so existing code runs unchanged:
 
 3. **Output:** the same keys and `status` / `status_message` values. Invalid dates are now reported (`"Invalid date of birth"`, `"Invalid date of expiry"`) and returned as the raw `YYMMDD`.
 
-4. **PDF input:** needs `pip install "fastmrz[pdf]"` (PyMuPDF). It was installed by default only in 3.1.x.
+4. **PDF input:** works with a plain `pip install fastmrz` (rendered with pypdfium2; PyMuPDF is no longer used).
 
 ### From 1.x to 2.x
 
