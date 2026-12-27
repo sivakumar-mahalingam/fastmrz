@@ -226,10 +226,6 @@ Based on the project's TODO list, here are some areas where contributions are es
 - **Image Enhancement**: Add preprocessing options for low-quality images
 - **Documentation Website**: Help build and maintain the MkDocs site
 
-### Medium Priority
-
-- **Face Extraction**: Extract the photograph from document images
-
 ### Low Priority
 
 - **Performance Optimization**: Improve processing speed

@@ -16,6 +16,7 @@ import numpy as np
 
 from . import parser
 from .detector import find_candidates, measure_line, refine_candidate, warp_line
+from .face import FaceDetector, find_portrait
 from .recognizer import LINE_H, LINE_W, Recognizer
 
 __all__ = ["FastMRZ", "InputData", "InputType", "MRZDetails", "MRZReading"]
@@ -180,6 +181,8 @@ class FastMRZ:
                     "Remove the argument; it will be dropped in a future release." % name,
                     FutureWarning, stacklevel=2)
         self.recognizer = Recognizer(model_path)
+        self._face_detector: Optional[FaceDetector] = None    # loaded on first get_face_image
+        self._face_lock = threading.Lock()
 
     # ------------------------------------------------------------------ input
     @staticmethod
@@ -227,8 +230,8 @@ class FastMRZ:
         raise ValueError("Unsupported input_type: %s" % input_type)
 
     @staticmethod
-    def _pdf_pages(input_data, dpi=_PDF_DPI, max_pages=10):
-        """Render PDF pages (path or bytes) to grey images with pypdfium2.
+    def _pdf_pages(input_data, dpi=_PDF_DPI, max_pages=10, grayscale=True):
+        """Render PDF pages (path or bytes) to grey (or BGR) images with pypdfium2.
 
         PDFium is not thread-safe, so every PDFium call runs under ``_PDFIUM_LOCK``. The lock is
         released before each page is yielded: only rendering is serialised, detection and
@@ -251,10 +254,13 @@ class FastMRZ:
                 with _PDFIUM_LOCK:
                     page = doc[i]
                     try:
-                        bitmap = page.render(scale=dpi / 72, grayscale=True)
+                        bitmap = page.render(scale=dpi / 72, grayscale=grayscale)
                         try:
                             arr = bitmap.to_numpy()
-                            gray = (arr[:, :, 0] if arr.ndim == 3 else arr).copy()
+                            if grayscale:
+                                gray = (arr[:, :, 0] if arr.ndim == 3 else arr).copy()
+                            else:
+                                gray = arr[:, :, :3].copy()    # pypdfium2 renders BGR(A), as OpenCV uses
                         finally:
                             bitmap.close()
                     finally:
@@ -394,11 +400,8 @@ class FastMRZ:
             return None
         quads, text_quads, pitches = [], [], []
         for q, line in zip(reading.quads, reading.lines):
-            q = np.float32(q)
-            tight, pitch = measure_line(gray, q, len(line), flip=reading.flip)
-            if reading.flip:
-                q = q[[2, 3, 0, 1]]    # corners in text orientation
-            quads.append(_as_quad(q))
+            tight, pitch = measure_line(gray, np.float32(q), len(line), flip=reading.flip)
+            quads.append(_as_quad(self._text_quad(reading, q)))
             text_quads.append(None if tight is None else _as_quad(tight))
             if pitch is not None:
                 pitches.append(pitch)
@@ -544,6 +547,72 @@ class FastMRZ:
             return None
         return np.vstack([warp_line(gray, q, LINE_W, LINE_H, flip=reading.flip) for q in reading.quads])
 
+    @staticmethod
+    def _text_quad(reading, quad):
+        """A line quad of ``reading`` with its corners in text orientation."""
+        quad = np.float32(quad)
+        return quad[[2, 3, 0, 1]] if reading.flip else quad
+
+    @property
+    def face_detector(self) -> FaceDetector:
+        """The face detector used by :meth:`get_face_image`, loaded on first use."""
+        if self._face_detector is None:
+            with self._face_lock:
+                if self._face_detector is None:
+                    self._face_detector = FaceDetector()
+        return self._face_detector
+
+    def get_face_image(self, input_data: InputData, input_type: InputType = "imagepath", *,
+                       strict: bool = False) -> Optional[np.ndarray]:
+        """Return the holder's portrait from the document.
+
+        The MRZ is read first: it gives the document's orientation and scale. The image is
+        turned so the MRZ reads left to right, and a face detector (YuNet, bundled, run with
+        OpenCV) looks for the portrait where ICAO 9303 places it: left of centre, above the MRZ,
+        on TD2, TD3, MRV-A, MRV-B and the French ID card. On a TD1 card the portrait is on the
+        front and the MRZ on the back, so a portrait is only found when both sides are in the
+        image; any face outside the MRZ is then accepted.
+
+        Args:
+            input_data, input_type: As for :meth:`get_details` (``"text"`` is not supported).
+                PDF pages are rendered in colour at 200 dpi.
+            strict: As for :meth:`get_details`. It can change which MRZ is found.
+
+        Returns:
+            The portrait as a BGR ``uint8`` array, upright (also for rotated or upside-down
+            documents), cropped head and shoulders around the detected face. ``None`` when
+            no MRZ or no face is found.
+
+        Raises:
+            ValueError: The input cannot be read, or ``input_type`` is ``"text"``.
+        """
+        if input_type == "text":
+            raise ValueError("get_face_image() needs an image: input_type='text' has no image to locate the MRZ in.")
+        reading = image = None
+        if input_type == "pdf":
+            for page in self._pdf_pages(input_data, grayscale=False):
+                reading = self._read(self._to_gray(page), strict=strict)
+                if reading is not None:
+                    image = page
+                    break
+        else:
+            image = self._to_bgr(self._load(input_data, input_type))
+            reading = self._read(self._to_gray(image), strict=strict)
+        if reading is None:
+            return None
+        quads = [self._text_quad(reading, q) for q in reading.quads]
+        return find_portrait(image, quads, reading.mrz_type, self.face_detector)
+
+    @staticmethod
+    def _to_bgr(image):
+        gray = FastMRZ._to_gray(image)    # validates the image
+        if image.ndim == 3 and image.shape[2] >= 3 and image.dtype == np.uint8:
+            return np.ascontiguousarray(image[:, :, :3])
+        if image.ndim == 3 and image.shape[2] >= 3:
+            return cv2.normalize(np.ascontiguousarray(image[:, :, :3]), None, 0, 255,
+                                 cv2.NORM_MINMAX).astype(np.uint8)
+        return cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+
     # Async variants: each runs the synchronous method above in the event loop's default thread
     # pool, so the loop stays free while an image is read. Results are identical.
 
@@ -601,6 +670,11 @@ class FastMRZ:
                                   strict: bool = False) -> Optional[np.ndarray]:
         """Async variant of :meth:`get_mrz_image`: same arguments, result and exceptions."""
         return await _in_thread(self.get_mrz_image, input_data, input_type, strict=strict)
+
+    async def get_face_image_async(self, input_data: InputData, input_type: InputType = "imagepath", *,
+                                   strict: bool = False) -> Optional[np.ndarray]:
+        """Async variant of :meth:`get_face_image`: same arguments, result and exceptions."""
+        return await _in_thread(self.get_face_image, input_data, input_type, strict=strict)
 
     def validate_mrz(self, mrz_text: str) -> Dict[str, Union[bool, str]]:
         """Check the format and every check digit of an MRZ string.

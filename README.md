@@ -158,6 +158,9 @@ mrz = generate_mrz("TD3", document_code="P", issuer_code="UTO", surname="Eriksso
 # Rectified MRZ crop, e.g. for display or auditing
 strip = fast_mrz.get_mrz_image("data/td3.jpg")
 
+# Holder's portrait, cropped and upright (BGR numpy array), or None
+face = fast_mrz.get_face_image("data/td3.jpg")
+
 # Where the MRZ is: one quad per line, character pitch, confidence
 reading = fast_mrz.read("data/td3.jpg")   # MRZReading, or None if no MRZ
 reading.quads          # padded line boxes (TL, TR, BR, BL), source pixels
@@ -196,8 +199,9 @@ Inputs that cannot be read at all (missing file, undecodable image, invalid Base
 | `get_details_batch(inputs, input_type="imagepath", ignore_parse=False, include_checkdigit=True, workers=None, *, strict=False)` | `list` of `get_details` results, in input order | Never per input: unreadable inputs become `FAILURE` entries |
 | `read(input_data, input_type="imagepath", *, strict=False)` | `MRZReading` (lines, per-line quads, character pitch, confidence, page) or `None` | `ValueError` if the input can't be read or `input_type="text"` |
 | `get_mrz_image(input_data, input_type="imagepath", *, strict=False)` | `numpy.ndarray` (grey `uint8`, 32 x 640 per MRZ line) or `None` | `ValueError` if the input can't be read |
+| `get_face_image(input_data, input_type="imagepath", *, strict=False)` | `numpy.ndarray` (BGR `uint8` portrait crop, upright) or `None` | `ValueError` if the input can't be read or `input_type="text"` |
 | `validate_mrz(mrz_text)` | `{"is_valid": bool, "status_message": str}` | - |
-| `get_details_async`, `get_details_batch_async`, `read_async`, `get_mrz_image_async` | Same as the method without `_async`, awaited | Same as the method without `_async` |
+| `get_details_async`, `get_details_batch_async`, `read_async`, `get_mrz_image_async`, `get_face_image_async` | Same as the method without `_async`, awaited | Same as the method without `_async` |
 | `generate_mrz(mrz_type, *, document_code, issuer_code, surname, ..., document_number, ...)` (module function) | MRZ text with every check digit computed | `ValueError` for a missing, invalid or too long field |
 
 `strict=True` returns the MRZ as read: failing check digits give `status: "FAILURE"` instead of being repaired with
@@ -337,8 +341,6 @@ The full documentation is published at [fastmrz.readthedocs.io](https://fastmrz.
 
 ## Roadmap
 
-- Face image extraction
-
 Suggestions are welcome: open a [feature request](https://github.com/sivakumar-mahalingam/fastmrz/issues/new/choose).
 
 ## Contributing
@@ -375,5 +377,9 @@ Do not include identity documents or other sensitive data.
 
 FastMRZ is licensed under the [Apache License 2.0](LICENSE). This includes the bundled recogniser model
 (`fastmrz/model/mrz_rec.onnx`), which was trained on synthetic MRZ data only, with no real identity documents.
+
+The bundled face detection model (`fastmrz/model/face_detection_yunet_2023mar.onnx`, YuNet from the
+[OpenCV Model Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet)) is MIT licensed; see
+`fastmrz/model/LICENSE-face_detection_yunet.txt`.
 
 PDF pages are rendered with [pypdfium2](https://pypi.org/project/pypdfium2/), licensed BSD-3-Clause / Apache-2.0.
