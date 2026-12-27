@@ -8,7 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-Planned as **3.2.0**: new features and no breaking API change. FastMRZ can now return the MRZ position, the holder's
+### Planned
+
+- Image enhancement model parameter
+- Text image enhancement model
+
+---
+
+## [3.2.0] - 2026-12-27
+
+New features and no breaking API change. FastMRZ can now return the MRZ position, the holder's
 portrait and a `PASS`/`FAIL` result per check digit, has a strict mode and async methods, reads the French ID card,
 builds MRZs, and renders PDFs with pypdfium2 instead of PyMuPDF. See [Upgrading from 3.1](#from-31-to-32) before
 updating.
@@ -63,11 +72,6 @@ updating.
 - A **Tests** GitHub Actions workflow runs the test suite on Python 3.8-3.13 (Linux, Windows, macOS) and the strict
   documentation build on every pull request and push to `main`. Runs on `main` are no longer cancelled by the next
   push (#57, #71)
-
-### Planned
-
-- Image enhancement model parameter
-- Text image enhancement model
 
 ---
 
@@ -201,7 +205,7 @@ Complete rewrite of the reading pipeline. The public API is unchanged.
 
 | Version | Release Date | Key Features |
 |---------|--------------|--------------|
-| 3.2.0 | Unreleased | `read`, `get_face_image`, strict mode, per-check results, async methods, `generate_mrz`, French ID card, pypdfium2 |
+| 3.2.0 | 2026-12-27 | `read`, `get_face_image`, strict mode, per-check results, async methods, `generate_mrz`, French ID card, pypdfium2 |
 | 3.1.1 | 2026-11-21 | Relicensed from AGPL-3.0 to Apache-2.0 |
 | 3.1.0 | 2026-11-21 | PDF support by default, updated recogniser model, security policy, issue and PR templates |
 | 3.0.0 | 2026-11-21 | Tesseract removed, built-in ONNX recogniser, PDF and batch input |
@@ -276,7 +280,7 @@ Steps for a maintainer to publish the [Unreleased] changes:
 Releases are published to PyPI. To install a specific version:
 
 ```bash
-pip install fastmrz==3.1.1
+pip install fastmrz==3.2.0
 ```
 
 ---

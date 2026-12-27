@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "fastmrz"
-version = "3.1.1"
+version = "3.2.0"
 description = "Extracts the Machine Readable Zone (MRZ) data from document images"
 readme = "README.md"
 requires-python = ">=3.8"

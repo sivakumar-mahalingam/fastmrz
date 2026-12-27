@@ -44,7 +44,7 @@ Actual: {'status': 'FAILURE', 'status_message': 'No MRZ detected'}
 Environment:
 - OS: Ubuntu 22.04
 - Python: 3.10
-- FastMRZ: 3.1.1
+- FastMRZ: 3.2.0
 - OpenCV: 4.10.0
 ```
 
