@@ -43,7 +43,9 @@ This document explains the internal architecture and processing pipeline of Fast
 | Repair | Line length is fitted to the format, positional character sets are enforced, and failing check digits may trigger a few substitutions among the recogniser's own second choices. |
 | Select | Candidates are scored by check digits, date validity, known ICAO country codes, confidence and number of repairs. |
 
-The code lives in four modules:
+![MRZ detection](https://raw.githubusercontent.com/sivakumar-mahalingam/fastmrz/main/docs/mrz.gif)
+
+The code lives in six modules:
 
 | Module | Responsibility |
 |---|---|
@@ -51,6 +53,7 @@ The code lives in four modules:
 | `fastmrz/recognizer.py` | Running the ONNX line recogniser and CTC decoding |
 | `fastmrz/parser.py` | Format detection, repair, check digits, field parsing |
 | `fastmrz/generator.py` | `generate_mrz`: builds MRZ lines from fields |
+| `fastmrz/face.py` | `get_face_image`: turns the document upright and finds the portrait |
 | `fastmrz/fastmrz.py` | Public `FastMRZ` class, input loading and the search loop |
 
 ---
@@ -146,7 +149,20 @@ All ICAO 9303 check digits are verified with the 7-3-1 weighting (see [Checksum 
 - Optional data (TD3; a `<` check digit is accepted when the optional data is empty)
 - Final composite check digit (TD1, TD2, TD3)
 
-`status` is `"SUCCESS"` only when the format and every check digit are valid. Otherwise it is `"FAILURE"` and `status_message` names the first problem found.
+`status` is `"SUCCESS"` only when the format and every check digit are valid. Otherwise it is `"FAILURE"` and `status_message` names the first problem found. The result of each check digit is in the `*_check` keys (`"PASS"` or `"FAIL"`).
+
+---
+
+## Portrait Extraction
+
+`get_face_image()` reuses the MRZ reading:
+
+1. The MRZ line quads give the document's angle. The image is turned so the MRZ reads left to right, which also turns rotated and upside-down documents upright.
+2. A face detector finds faces in the turned image. It is YuNet from the [OpenCV Model Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet), a 230 KB ONNX model (MIT licence) bundled as `fastmrz/model/face_detection_yunet_2023mar.onnx` and run with `cv2.FaceDetectorYN`.
+3. A face is accepted only where ICAO 9303 places the portrait, measured in MRZ widths: on the left, above the MRZ, for TD2, TD3, MRV-A, MRV-B and FRA_ID. On TD1 cards the portrait is on the front and the MRZ on the back, so any face outside the MRZ is accepted.
+4. The best face is cropped head and shoulders (1.8 x the face width, 2.2 x its height), ending above the MRZ.
+
+The face detector is loaded on the first call, so creating `FastMRZ()` is not slower.
 
 ---
 
@@ -195,9 +211,10 @@ Inputs that cannot be read at all (missing file, undecodable image, bad base64, 
 
 ## Performance Considerations
 
-- **Model loading:** the ONNX model is read once in `FastMRZ()`. Each thread gets its own OpenCV network, so one instance can be shared across threads.
+- **Model loading:** the recogniser model is read once in `FastMRZ()`, the face detector on the first `get_face_image` call. Each thread gets its own OpenCV network, so one instance can be shared across threads.
 - **Speed:** about 0.11 s per image on average on a CPU. Most images are settled by the first detector stage.
-- **Batching:** `get_details_batch` processes inputs on a thread pool (up to 8 workers by default).
+- **Batching:** `get_details_batch` processes inputs on a thread pool (up to 8 workers by default). PDF rendering is serialised by a lock, because PDFium is not thread-safe; detection and recognition stay parallel.
+- **Async:** the `_async` methods run the synchronous method in the event loop's default thread pool.
 - **Minimal dependencies:** `numpy`, `opencv-python-headless` and `pypdfium2` (PDF input).
 
 ---

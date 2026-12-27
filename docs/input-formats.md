@@ -12,8 +12,12 @@ FastMRZ accepts multiple input formats to accommodate different application arch
 | NumPy Array | `"numpy"` | `np.ndarray` | Image as a NumPy array (BGR colour or greyscale) |
 | Base64 String | `"base64"` | `str` | Base64-encoded image data, `data:` URL prefix allowed |
 | Image Bytes | `"bytes"` | `bytes` | Encoded image file (JPEG, PNG, ...) |
-| PDF | `"pdf"` | `str`, `Path` or `bytes` | PDF file; needs the `pdf` extra |
+| PDF | `"pdf"` | `str`, `Path` or `bytes` | PDF file, up to the first 10 pages |
 | Raw MRZ Text | `"text"` | `str` | Pre-extracted MRZ text string |
+
+Every method takes the same `input_data` and `input_type`: `get_details`, `get_details_batch`, `read`,
+`get_mrz_image`, `get_face_image` and their `_async` variants. `"text"` works only with `get_details` and
+`get_details_batch`, because the other methods need an image.
 
 ---
 

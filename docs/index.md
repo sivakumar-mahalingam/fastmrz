@@ -17,12 +17,13 @@ FastMRZ provides a lightweight, efficient, and easy-to-use implementation that s
 ## Key Features
 
 - **MRZ Detection**: Finds the MRZ at any rotation, skew or perspective
-- **Built-in ONNX Recogniser**: A 2.5 MB model run through OpenCV reads each MRZ line (replacing Tesseract, which was removed in v3); no GPU needed
-- **Built-in Validation**: Comprehensive checksum logic verifies extracted data, and misread characters are repaired using the check digits
+- **Built-in ONNX Recogniser**: A 2.5 MB model run through OpenCV reads each MRZ line; no OCR engine, GPU or cloud service
+- **Built-in Validation**: Every ICAO 9303 check digit is verified, with a `PASS`/`FAIL` result per check digit. Misread characters are repaired using the check digits, unless `strict=True`
 - **Multiple Input Formats**: Accepts image paths, NumPy arrays, Base64 strings, encoded bytes, PDFs, or raw MRZ text
-- **Batch Processing**: `get_details_batch` reads many documents in parallel
-- **Structured Output**: Returns extracted MRZ data as structured JSON with parsed fields
-- **ICAO Compliant**: Follows ICAO Doc 9303 standards for MRZ format and validation
+- **MRZ Position and Portrait**: `read` returns where the MRZ is and how confident the read is; `get_face_image` crops the holder's portrait
+- **Batch and Async**: `get_details_batch` reads many documents in parallel; `get_details_async` and the other `_async` methods keep async web services responsive
+- **MRZ Generation**: `generate_mrz` builds a valid MRZ from fields, for test data
+- **Local and Typed**: Runs on the CPU with no network access; ships type hints (`py.typed`)
 
 ---
 
@@ -31,10 +32,11 @@ FastMRZ provides a lightweight, efficient, and easy-to-use implementation that s
 | Type | Description | Lines | Characters per Line |
 |------|-------------|-------|---------------------|
 | **TD1** | ID cards, US Green Card | 3 | 30 |
-| **TD2** | Some national IDs, MRV-B visas | 2 | 36 |
-| **TD3** | International passports, MRV-A visas | 2 | 44 |
-| **MRVA** | Machine-readable visas Type A | 2 | 44 |
-| **MRVB** | Machine-readable visas Type B | 2 | 36 |
+| **TD2** | Older ID cards and travel documents | 2 | 36 |
+| **TD3** | Passports | 2 | 44 |
+| **MRVA** | Machine-readable visas Type A (full-size visas) | 2 | 44 |
+| **MRVB** | Machine-readable visas Type B (e.g. Schengen) | 2 | 36 |
+| **FRA_ID** | French national identity card issued 1995-2021 (national layout) | 2 | 36 |
 
 ---
 
@@ -78,7 +80,12 @@ print(json.dumps(result, indent=4))
     "optional_data_checkdigit": "0",
     "final_checkdigit": "0",
     "mrz_text": "P<GBRPUDARSAN<<HENERT<<<<<<<<<<<<<<<<<<<<<<<\n7077979792GBR9505209M1704224<<<<<<<<<<<<<<00",
-    "status": "SUCCESS"
+    "status": "SUCCESS",
+    "document_number_check": "PASS",
+    "birth_date_check": "PASS",
+    "expiry_date_check": "PASS",
+    "optional_data_check": "PASS",
+    "final_check": "PASS"
 }
 ```
 
@@ -86,7 +93,7 @@ print(json.dumps(result, indent=4))
 
 ## Requirements
 
-FastMRZ is pure Python: the only dependencies are `numpy`, `opencv-python-headless` and `pypdfium2` (PDF input). No system packages are needed. Tesseract OCR, required up to 2.x, was removed in v3. See the [Installation Guide](getting-started.md) for details.
+FastMRZ is pure Python and needs Python 3.8 or newer. The only dependencies are `numpy`, `opencv-python-headless` and `pypdfium2` (PDF input), installed automatically. No system packages are needed. Tesseract OCR, required up to 2.x, was removed in v3. See the [Installation Guide](getting-started.md) for details.
 
 ---
 
@@ -95,12 +102,14 @@ FastMRZ is pure Python: the only dependencies are `numpy`, `opencv-python-headle
 | Section | Description |
 |---------|-------------|
 | [Getting Started](getting-started.md) | Installation, prerequisites, and setup |
+| [Usage Guide](usage.md) | Common tasks, one example each |
 | [How It Works](how-it-works.md) | Architecture, processing pipeline, and internals |
 | [Supported Documents](supported-documents.md) | Document types and MRZ formats |
 | [Input Formats](input-formats.md) | Supported input types and usage |
 | [API Reference](api-reference.md) | Complete API documentation |
 | [Checksum Validation](checksum-validation.md) | How ICAO check digits work |
 | [Limitations](limitations.md) | Current limitations and known issues |
+| [FAQ](faq.md) | Common questions |
 | [Contributing](contributing.md) | How to contribute to the project |
 | [Changelog](changelog.md) | Version history and release notes |
 
