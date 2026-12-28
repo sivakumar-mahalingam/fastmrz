@@ -392,6 +392,100 @@ class TestRead(unittest.TestCase):
         self.assertCountEqual(found, [TD3, TD1])    # each exactly once, in either order
         self.assertIsNone(fast_mrz.read(page, input_type="numpy"))
 
+    def test_reading_details_matches_get_details(self):
+        for name in ["td3.jpg", "td1.jpg", "passport_uk.jpg"]:
+            with self.subTest(name=name):
+                reading = fast_mrz.read(DATA_DIR / name)
+                self.assertIsNotNone(reading)
+                self.assertEqual(reading.details(), fast_mrz.get_details(DATA_DIR / name))
+                self.assertEqual(
+                    reading.details(include_checkdigit=False),
+                    fast_mrz.get_details(DATA_DIR / name, include_checkdigit=False),
+                )
+
+    def test_reuse_reading_runs_search_once_and_matches_exactly(self):
+        for name in ["td3.jpg", "passport_uk.jpg", "td1.jpg"]:
+            with self.subTest(name=name):
+                path = DATA_DIR / name
+                expected_strip = fast_mrz.get_mrz_image(path)
+                expected_face = fast_mrz.get_face_image(path)
+                with mock.patch.object(fast_mrz, "_read", wraps=fast_mrz._read) as read_spy:
+                    reading = fast_mrz.read(path)
+                    details = reading.details()
+                    strip = fast_mrz.get_mrz_image(path, reading=reading)
+                    face = fast_mrz.get_face_image(path, reading=reading)
+                self.assertEqual(read_spy.call_count, 1)
+                self.assertEqual(details, fast_mrz.get_details(path))
+                self.assertTrue(np.array_equal(strip, expected_strip))
+                if expected_face is None:
+                    self.assertIsNone(face)
+                else:
+                    self.assertTrue(np.array_equal(face, expected_face))
+
+        # upside-down (flipped MRZ) produces bit-identical arrays with reading=
+        rotated = cv2.rotate(cv2.imread(str(DATA_DIR / "td3.jpg")), cv2.ROTATE_180)
+        expected_rot_strip = fast_mrz.get_mrz_image(rotated, input_type="numpy")
+        expected_rot_face = fast_mrz.get_face_image(rotated, input_type="numpy")
+        with mock.patch.object(fast_mrz, "_read", wraps=fast_mrz._read) as read_spy:
+            rot_reading = fast_mrz.read(rotated, input_type="numpy")
+            rot_strip = fast_mrz.get_mrz_image(rotated, input_type="numpy", reading=rot_reading)
+            rot_face = fast_mrz.get_face_image(rotated, input_type="numpy", reading=rot_reading)
+        self.assertEqual(read_spy.call_count, 1)
+        self.assertTrue(np.array_equal(rot_strip, expected_rot_strip))
+        self.assertTrue(np.array_equal(rot_face, expected_rot_face))
+
+    def test_reuse_reading_pdf_renders_recorded_page(self):
+        pdf = make_pdf(DATA_DIR / "passport_uk.jpg")
+        expected_strip = fast_mrz.get_mrz_image(pdf, input_type="pdf")
+        expected_face = fast_mrz.get_face_image(pdf, input_type="pdf")
+        with (
+            mock.patch.object(fast_mrz, "_read", wraps=fast_mrz._read) as read_spy,
+            mock.patch.object(fast_mrz, "_load_pdf_page", wraps=fast_mrz._load_pdf_page) as page_spy,
+        ):
+            reading = fast_mrz.read(pdf, input_type="pdf")
+            self.assertEqual(reading.page, 1)
+            calls_after_read = read_spy.call_count
+            self.assertGreaterEqual(calls_after_read, 1)
+            strip = fast_mrz.get_mrz_image(pdf, input_type="pdf", reading=reading)
+            face = fast_mrz.get_face_image(pdf, input_type="pdf", reading=reading)
+        self.assertEqual(read_spy.call_count, calls_after_read)
+        self.assertEqual([c.args[1] for c in page_spy.call_args_list], [1, 1])
+        self.assertTrue(np.array_equal(strip, expected_strip))
+        self.assertIsNotNone(face)
+        self.assertEqual(face.shape, expected_face.shape)
+        self.assertLessEqual(int(np.abs(face.astype(np.int16) - expected_face.astype(np.int16)).max()), 2)
+
+    def test_reuse_reading_rejects_mismatched_image_size_or_invalid_pdf_page(self):
+        td3_reading = fast_mrz.read(DATA_DIR / "td3.jpg")
+        wrong_image = np.full((120, 160, 3), 255, np.uint8)
+        with self.assertRaises(ValueError):
+            fast_mrz.get_mrz_image(wrong_image, input_type="numpy", reading=td3_reading)
+        with self.assertRaises(ValueError):
+            fast_mrz.get_face_image(wrong_image, input_type="numpy", reading=td3_reading)
+        pdf = make_pdf(DATA_DIR / "passport_uk.jpg")
+        with self.assertRaises(ValueError):
+            fast_mrz.get_mrz_image(pdf, input_type="pdf", reading=td3_reading)    # page is None
+        with self.assertRaises(ValueError):
+            fast_mrz.get_face_image(TD3, input_type="text", reading=td3_reading)
+
+    def test_manual_mrz_reading_without_crop_quads_still_works(self):
+        res = fast_mrz.read(DATA_DIR / "td3.jpg")
+        plain = MRZReading(
+            mrz_type=res.mrz_type,
+            lines=res.lines,
+            quads=res.quads,
+            text_quads=res.text_quads,
+            char_pitch_px=res.char_pitch_px,
+            confidence=res.confidence,
+            line_confidences=res.line_confidences,
+            image_size=res.image_size,
+            page=res.page,
+        )
+        strip = fast_mrz.get_mrz_image(DATA_DIR / "td3.jpg", reading=plain)
+        face = fast_mrz.get_face_image(DATA_DIR / "td3.jpg", reading=plain)
+        self.assertEqual(strip.shape, (64, 640))
+        self.assertIsNotNone(face)
+
 
 class TestMeasureLine(unittest.TestCase):
     N = 10
@@ -1037,6 +1131,11 @@ class TestAsync(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(np.array_equal(strip, fast_mrz.get_mrz_image(DATA_DIR / "td3.jpg")))
         face = await fast_mrz.get_face_image_async(DATA_DIR / "td3.jpg")
         self.assertTrue(np.array_equal(face, fast_mrz.get_face_image(DATA_DIR / "td3.jpg")))
+        reading = await fast_mrz.read_async(DATA_DIR / "td3.jpg")
+        with mock.patch.object(fast_mrz, "_read", wraps=fast_mrz._read) as read_spy:
+            self.assertTrue(np.array_equal(strip, await fast_mrz.get_mrz_image_async(DATA_DIR / "td3.jpg", reading=reading)))
+            self.assertTrue(np.array_equal(face, await fast_mrz.get_face_image_async(DATA_DIR / "td3.jpg", reading=reading)))
+        self.assertEqual(read_spy.call_count, 0)
         self.assertIsNone(await fast_mrz.get_face_image_async(DATA_DIR / "nomrz.jpg"))
 
     async def test_strict(self):

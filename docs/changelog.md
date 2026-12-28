@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `MRZReading.details(include_checkdigit=True)` and keyword-only `reading: Optional[MRZReading] = None` on
+  `get_mrz_image`, `get_face_image`, `get_mrz_image_async`, and `get_face_image_async` so a single `read()` covers the
+  parsed fields and both crops without running the MRZ search again (#86).
+
 ### Planned
 
 - Image enhancement model parameter
