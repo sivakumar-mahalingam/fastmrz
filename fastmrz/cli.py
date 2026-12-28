@@ -11,6 +11,7 @@ Exit codes: 0 when every file was read with ``status: SUCCESS`` (or the MRZ is v
 1 otherwise, 2 for wrong arguments.
 """
 import argparse
+import errno
 import json
 import os
 import sys
@@ -181,13 +182,24 @@ def _run_generate(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """Run the ``fastmrz`` command with ``argv`` (default: ``sys.argv[1:]``); returns the exit code."""
     args = list(sys.argv[1:] if argv is None else argv)
-    if args and args[0] == "validate":
-        return _run_validate(_validate_parser().parse_args(args[1:]))
-    if args and args[0] == "generate":
-        parser = _generate_parser()
-        return _run_generate(parser.parse_args(args[1:]), parser)
-    parser = _read_parser()
-    return _run_read(parser.parse_args(args), parser)
+    try:
+        if args and args[0] == "validate":
+            return _run_validate(_validate_parser().parse_args(args[1:]))
+        if args and args[0] == "generate":
+            parser = _generate_parser()
+            return _run_generate(parser.parse_args(args[1:]), parser)
+        parser = _read_parser()
+        return _run_read(parser.parse_args(args), parser)
+    except OSError as exc:
+        # The reader of the output stopped early, e.g. `fastmrz *.jpg | head -1`: exit quietly.
+        # Windows reports a closed pipe as EINVAL instead of BrokenPipeError.
+        if not (isinstance(exc, BrokenPipeError) or (os.name == "nt" and exc.errno == errno.EINVAL)):
+            raise
+        # stdout goes to devnull so the interpreter's final flush does not fail again
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 1
+    except KeyboardInterrupt:
+        return 130
 
 
 if __name__ == "__main__":

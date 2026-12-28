@@ -15,6 +15,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   builds MRZs. The exit code says whether every document was read with `status: SUCCESS`. See
   [Command Line](cli.md) (#82)
 
+### Fixed
+
+- Empty input (`b""` as `bytes` or `base64`, or an empty image file) raised `cv2.error` instead of
+  `ValueError("Input is not a valid image.")`, and stopped `get_details_batch` (#82)
+
 ### Removed
 
 - The `test` console script. Installing FastMRZ created a global `test` command that only started Python's test

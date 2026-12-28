@@ -1303,6 +1303,30 @@ class TestCLI(unittest.TestCase):
         code, out, _ = self.run_cli("--version")
         self.assertEqual((code, out.strip()), (0, "fastmrz " + __version__))
 
+    def test_empty_input(self):
+        self.assertEqual(self.run_cli("-", stdin=b"")[0], 1)
+        for input_type in ("bytes", "base64"):
+            with self.assertRaisesRegex(ValueError, "not a valid image"):
+                fast_mrz.get_details(b"", input_type=input_type)
+        with tempfile.TemporaryDirectory() as tmp:
+            empty = Path(tmp) / "empty.jpg"
+            empty.write_bytes(b"")
+            with self.assertRaisesRegex(ValueError, "not a valid image"):
+                fast_mrz.get_details(empty)
+
+    def test_closed_pipe(self):
+        """`fastmrz *.jpg | head -1`: no traceback when the reader stops early."""
+        files = [str(DATA_DIR / "td3.jpg")] * 300
+        proc = subprocess.Popen([sys.executable, "-m", "fastmrz", "--workers", "1", *files],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertTrue(proc.stdout.readline().startswith(b'{"file"'))
+        proc.stdout.close()
+        stderr = proc.stderr.read()
+        proc.stderr.close()
+        self.assertEqual(proc.wait(timeout=300), 1)
+        self.assertNotIn(b"Traceback", stderr)
+        self.assertNotIn(b"BrokenPipeError", stderr)
+
     def test_python_m(self):
         proc = subprocess.run([sys.executable, "-m", "fastmrz", str(DATA_DIR / "td3.jpg"), "--text"],
                               capture_output=True, text=True, timeout=120)
