@@ -15,7 +15,7 @@
 [![Documentation](https://img.shields.io/readthedocs/fastmrz?logo=readthedocs&logoColor=959DA5)](https://fastmrz.readthedocs.io/en/latest/)
 
 <a href="https://github.com/sivakumar-mahalingam/fastmrz/" target="_blank">
-    <img src="https://raw.githubusercontent.com/sivakumar-mahalingam/fastmrz/main/docs/FastMRZ.png" alt="FastMRZ Python passport MRZ reader" />
+    <img src="https://raw.githubusercontent.com/sivakumar-mahalingam/fastmrz/main/docs/assets/FastMRZ.png" alt="FastMRZ Python passport MRZ reader" />
 </a>
 
 **An open-source Python MRZ scanner and OCR reader for passports, identity cards and visas.**
@@ -27,6 +27,7 @@ Tesseract, PaddleOCR, PyTorch or a GPU.
 
 [Quick start](#quick-start) •
 [Features](#features) •
+[How it works](#how-it-works) •
 [Installation](#installation) •
 [Usage](#usage) •
 [Documentation](https://fastmrz.readthedocs.io/en/latest/) •
@@ -84,6 +85,15 @@ All keys are described in the [output format](https://fastmrz.readthedocs.io/en/
 
 FastMRZ is the MRZ layer for KYC, AML, customer onboarding and border control systems. It runs locally and sends no
 data anywhere.
+
+## How it works
+
+FastMRZ finds the MRZ on the document, reads its lines with the built-in recogniser, checks every check digit,
+and splits the text into fields:
+
+![FastMRZ reading a passport MRZ and splitting it into fields](https://raw.githubusercontent.com/sivakumar-mahalingam/fastmrz/main/docs/assets/mrz.gif)
+
+See [how it works](https://fastmrz.readthedocs.io/en/latest/how-it-works/) for the full pipeline.
 
 ## Installation
 
