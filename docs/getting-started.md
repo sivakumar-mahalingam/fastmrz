@@ -155,6 +155,7 @@ python -m unittest tests.test_fastmrz
 ## Next Steps
 
 - Read the [Usage Guide](usage.md)
+- Use FastMRZ from the shell: [Command Line](cli.md)
 - Learn about [supported document types](supported-documents.md)
 - Explore the [processing pipeline](how-it-works.md)
 - Check the [API reference](api-reference.md) for detailed method documentation

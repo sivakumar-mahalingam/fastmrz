@@ -103,6 +103,7 @@ FastMRZ is pure Python and needs Python 3.8 or newer. The only dependencies are 
 |---------|-------------|
 | [Getting Started](getting-started.md) | Installation, prerequisites, and setup |
 | [Usage Guide](usage.md) | Common tasks, one example each |
+| [Command Line](cli.md) | The `fastmrz` command |
 | [How It Works](how-it-works.md) | Architecture, processing pipeline, and internals |
 | [Supported Documents](supported-documents.md) | Document types and MRZ formats |
 | [Input Formats](input-formats.md) | Supported input types and usage |
