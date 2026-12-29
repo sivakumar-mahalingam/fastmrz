@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The README shows the MRZ reading animation again, in a short "How it works" section. The documentation images
+  moved from `docs/` to `docs/assets/` (#78)
+
 ### Planned
 
 - Image enhancement model parameter
