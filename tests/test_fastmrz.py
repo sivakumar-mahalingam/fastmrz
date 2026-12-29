@@ -1,9 +1,12 @@
 import asyncio
 import base64
+import contextlib
 import dataclasses
 import io
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 import warnings
@@ -16,7 +19,8 @@ import numpy as np
 import pypdfium2 as pdfium
 
 import fastmrz.fastmrz as fastmrz_module
-from fastmrz import FastMRZ, MRZReading, generate_mrz
+from fastmrz import FastMRZ, MRZReading, __version__, generate_mrz
+from fastmrz import cli
 from fastmrz import parser
 from fastmrz import detector
 from fastmrz.detector import measure_line, warp_line
@@ -1193,6 +1197,140 @@ class TestFaceImage(unittest.TestCase):
         self.assertIsNone(reader._face_detector)
         self.assertIsNotNone(reader.get_face_image(DATA_DIR / "td3.jpg"))
         self.assertIsNotNone(reader._face_detector)
+
+
+class TestCLI(unittest.TestCase):
+    """The fastmrz command (#82)."""
+
+    def run_cli(self, *argv, stdin=None):
+        out, err = io.StringIO(), io.StringIO()
+        stdin_patch = (mock.patch.object(sys, "stdin", io.TextIOWrapper(io.BytesIO(stdin)))
+                       if stdin is not None else contextlib.nullcontext())
+        with stdin_patch, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = cli.main([str(a) for a in argv])
+            except SystemExit as exc:    # argparse: --help, --version, wrong arguments
+                code = exc.code
+        return code, out.getvalue(), err.getvalue()
+
+    def test_read_json(self):
+        code, out, _ = self.run_cli(DATA_DIR / "td3.jpg")
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out), fast_mrz.get_details(DATA_DIR / "td3.jpg"))
+
+    def test_read_options(self):
+        code, out, _ = self.run_cli(DATA_DIR / "td3.jpg", "--no-checkdigit", "--strict")
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out), fast_mrz.get_details(DATA_DIR / "td3.jpg", include_checkdigit=False,
+                                                               strict=True))
+        code, out, _ = self.run_cli(DATA_DIR / "td3.jpg", "--text")
+        self.assertEqual((code, out), (0, TD3 + "\n"))
+
+    def test_several_files(self):
+        files = [DATA_DIR / "td1.jpg", DATA_DIR / "nomrz.jpg", "does/not/exist.jpg", DATA_DIR / "td2.jpg"]
+        for workers in ("1", "4"):
+            code, out, _ = self.run_cli(*files, "--workers", workers)
+            self.assertEqual(code, 1)    # one file failed
+            rows = [json.loads(line) for line in out.splitlines()]
+            self.assertEqual([r["file"] for r in rows], [str(f) for f in files])
+            self.assertEqual([r["status"] for r in rows], ["SUCCESS", "FAILURE", "FAILURE", "SUCCESS"])
+            self.assertEqual(rows[0]["mrz_text"], TD1)
+            self.assertEqual(rows[1]["status_message"], "No MRZ detected")
+        code, out, err = self.run_cli(DATA_DIR / "td3.jpg", DATA_DIR / "nomrz.jpg", "--text")
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "# %s\n%s\n\n# %s\n\n" % (DATA_DIR / "td3.jpg", TD3, DATA_DIR / "nomrz.jpg"))
+        self.assertIn("No MRZ detected", err)
+        code, out, _ = self.run_cli(DATA_DIR / "td3.jpg", DATA_DIR / "td2.jpg")
+        self.assertEqual(code, 0)
+
+    def test_pdf_and_stdin(self):
+        pdf = make_pdf(DATA_DIR / "td3.jpg")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "SCAN.PDF"
+            path.write_bytes(pdf)
+            self.assertEqual(self.run_cli(path, "--text")[:2], (0, TD3 + "\n"))
+        self.assertEqual(self.run_cli("-", "--text", stdin=pdf)[:2], (0, TD3 + "\n"))
+        image = (DATA_DIR / "td2.jpg").read_bytes()
+        self.assertEqual(self.run_cli("-", "--text", stdin=image)[:2], (0, TD2 + "\n"))
+        self.assertEqual(self.run_cli("-", "-", stdin=image)[0], 2)
+
+    def test_save_images(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            face, strip = Path(tmp) / "face.jpg", Path(tmp) / "mrz.png"
+            code, _, _ = self.run_cli(DATA_DIR / "td3.jpg", "--face", face, "--mrz-image", strip)
+            self.assertEqual(code, 0)
+            self.assertEqual(cv2.imread(str(strip), cv2.IMREAD_GRAYSCALE).shape, (2 * LINE_H, LINE_W))
+            self.assertEqual(cv2.imread(str(face)).ndim, 3)
+            missing = Path(tmp) / "none.jpg"
+            code, _, err = self.run_cli(DATA_DIR / "nomrz.jpg", "--face", missing)
+            self.assertEqual(code, 1)
+            self.assertFalse(missing.exists())
+            self.assertIn("not written", err)
+            code, _, err = self.run_cli(DATA_DIR / "td3.jpg", "--face", Path(tmp) / "face.xyz")
+            self.assertEqual(code, 2)
+            self.assertIn("image extension", err)
+            code, _, err = self.run_cli(DATA_DIR / "td3.jpg", "--face", Path(tmp) / "no" / "dir.jpg")
+            self.assertEqual(code, 1)
+            self.assertIn("cannot write", err)
+        code, _, err = self.run_cli(DATA_DIR / "td3.jpg", DATA_DIR / "td2.jpg", "--face", "x.jpg")
+        self.assertEqual(code, 2)
+        self.assertIn("exactly one FILE", err)
+
+    def test_validate(self):
+        code, out, _ = self.run_cli("validate", *TD3.split("\n"))
+        self.assertEqual((code, json.loads(out)["is_valid"]), (0, True))
+        bad = TD3.replace("L898902C36", "L898902C37")
+        code, out, _ = self.run_cli("validate", stdin=(bad + "\n").encode())
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out), fast_mrz.validate_mrz(bad))
+
+    def test_generate(self):
+        code, out, _ = self.run_cli(
+            "generate", "td3", "--document-code", "P", "--issuer-code", "UTO", "--surname", "Eriksson",
+            "--given-name", "Anna Maria", "--document-number", "L898902C3", "--nationality-code", "UTO",
+            "--birth-date", "1974-08-12", "--sex", "F", "--expiry-date", "2012-04-15",
+            "--optional-data", "ZE184226B")
+        self.assertEqual((code, out), (0, TD3 + "\n"))
+        code, _, err = self.run_cli("generate", "TD3", "--document-code", "V", "--issuer-code", "UTO",
+                                    "--surname", "X", "--document-number", "1")
+        self.assertEqual(code, 2)
+        self.assertIn("must not start with V", err)
+        self.assertEqual(self.run_cli("generate", "TD3", "--surname", "X")[0], 2)    # required fields missing
+
+    def test_usage_errors(self):
+        self.assertEqual(self.run_cli()[0], 2)
+        self.assertEqual(self.run_cli(DATA_DIR / "td3.jpg", "--workers", "0")[0], 2)
+        code, out, _ = self.run_cli("--version")
+        self.assertEqual((code, out.strip()), (0, "fastmrz " + __version__))
+
+    def test_empty_input(self):
+        self.assertEqual(self.run_cli("-", stdin=b"")[0], 1)
+        for input_type in ("bytes", "base64"):
+            with self.assertRaisesRegex(ValueError, "not a valid image"):
+                fast_mrz.get_details(b"", input_type=input_type)
+        with tempfile.TemporaryDirectory() as tmp:
+            empty = Path(tmp) / "empty.jpg"
+            empty.write_bytes(b"")
+            with self.assertRaisesRegex(ValueError, "not a valid image"):
+                fast_mrz.get_details(empty)
+
+    def test_closed_pipe(self):
+        """`fastmrz *.jpg | head -1`: no traceback when the reader stops early."""
+        files = [str(DATA_DIR / "td3.jpg")] * 300
+        proc = subprocess.Popen([sys.executable, "-m", "fastmrz", "--workers", "1", *files],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertTrue(proc.stdout.readline().startswith(b'{"file"'))
+        proc.stdout.close()
+        stderr = proc.stderr.read()
+        proc.stderr.close()
+        self.assertEqual(proc.wait(timeout=300), 1)
+        self.assertNotIn(b"Traceback", stderr)
+        self.assertNotIn(b"BrokenPipeError", stderr)
+
+    def test_python_m(self):
+        proc = subprocess.run([sys.executable, "-m", "fastmrz", str(DATA_DIR / "td3.jpg"), "--text"],
+                              capture_output=True, text=True, timeout=120)
+        self.assertEqual((proc.returncode, proc.stdout), (0, TD3 + "\n"))
 
 
 if __name__ == "__main__":

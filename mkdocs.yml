@@ -79,6 +79,7 @@ nav:
       - Input Formats: input-formats.md
   - User Guide:
       - Usage Guide: usage.md
+      - Command Line: cli.md
       - How It Works: how-it-works.md
       - Checksum Validation: checksum-validation.md
   - API Reference: api-reference.md

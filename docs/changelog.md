@@ -8,10 +8,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A `fastmrz` command, also run as `python -m fastmrz`: reads images and PDFs (several in parallel, or one from
+  standard input) and prints the fields as JSON or the MRZ text, saves the portrait and the MRZ strip, validates and
+  builds MRZs. The exit code says whether every document was read with `status: SUCCESS`. See
+  [Command Line](cli.md) (#82)
+
 ### Changed
 
 - The README shows the MRZ reading animation again, in a short "How it works" section. The documentation images
   moved from `docs/` to `docs/assets/` (#78)
+
+### Removed
+
+- The `test` console script. Installing FastMRZ created a global `test` command that only started Python's test
+  runner, with a name that can shadow the shell's `test` command. Run the tests with
+  `python -m unittest tests.test_fastmrz` from a clone of the repository, as before (#82)
+
+### Fixed
+
+- Empty input (`b""` as `bytes` or `base64`, or an empty image file) raised `cv2.error` instead of
+  `ValueError("Input is not a valid image.")`, and stopped `get_details_batch` (#82)
 
 ### Planned
 
