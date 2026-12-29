@@ -1,0 +1,44 @@
+name: Tests (macOS)
+
+# macOS is tested weekly and on demand, not on every pull request: GitHub-hosted macOS runners are
+# often unavailable, and a job that gets no runner is cancelled after 15 minutes (#80).
+# To run it now: Actions tab > "Tests (macOS)" > Run workflow.
+
+on:
+  schedule:
+    - cron: "23 4 * * 1"    # Mondays 04:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Python ${{ matrix.python-version }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest]
+        python-version: ["3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install FastMRZ
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+
+      - name: Run tests
+        run: python -m unittest tests.test_fastmrz -v
