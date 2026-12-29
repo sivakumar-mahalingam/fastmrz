@@ -237,7 +237,7 @@ A `MRZReading`, or `None` when no MRZ is found:
 | `image_size` | `Tuple[int, int]` | `(width, height)` of the image the coordinates refer to |
 | `page` | `Optional[int]` | Zero-based page index for PDF input, `None` otherwise |
 
-`to_dict()` returns the same data as JSON-serialisable built-in types (an unmeasured `text_quads` entry is `null`).
+`details(include_checkdigit=True)` parses `lines` into the same `MRZDetails` dictionary returned by [`get_details`](#get_details), and `to_dict()` returns the reading as JSON-serialisable built-in types (an unmeasured `text_quads` entry is `null`).
 
 **Coordinates.** All points are in pixels of the image the MRZ was found in. For PDF input that is the page rendered
 at 200 dpi: use `page` and `image_size` to map back to the PDF (`x_pt = x * page_width_pt / image_size[0]`).
@@ -288,6 +288,7 @@ get_mrz_image(
     input_type: InputType = "imagepath",
     *,
     strict: bool = False,
+    reading: Optional[MRZReading] = None,
 ) -> Optional[numpy.ndarray]
 ```
 
@@ -295,7 +296,7 @@ Return the MRZ as the recogniser saw it.
 
 **Parameters:**
 
-As for `get_details`, including `strict`; `"text"` is not supported.
+As for `get_details`, including `strict`; `"text"` is not supported. Pass `reading` from [`read`](#read) to skip the MRZ search and reuse its quads and PDF page (`strict` is ignored when `reading` is given).
 
 **Returns:**
 
@@ -303,7 +304,7 @@ A greyscale `uint8` array: the rectified MRZ lines stacked top to bottom, each 3
 
 **Raises:**
 
-- `ValueError`: the input cannot be read, or `input_type` is `"text"`.
+- `ValueError`: the input cannot be read, `input_type` is `"text"`, or `reading.image_size` does not match the image.
 
 **Example:**
 
@@ -325,6 +326,7 @@ get_face_image(
     input_type: InputType = "imagepath",
     *,
     strict: bool = False,
+    reading: Optional[MRZReading] = None,
 ) -> Optional[numpy.ndarray]
 ```
 
@@ -346,7 +348,7 @@ Return the holder's portrait from the document, for example to compare it with a
 
 **Parameters:**
 
-As for `get_details`, including `strict`; `"text"` is not supported. PDF pages are rendered in colour at 200 dpi.
+As for `get_details`, including `strict`; `"text"` is not supported. PDF pages are rendered in colour at 200 dpi. Pass `reading` from [`read`](#read) to skip the MRZ search and reuse its quads, type and PDF page (`strict` is ignored when `reading` is given).
 
 **Returns:**
 
@@ -355,7 +357,7 @@ or no face is in the portrait area (for example a TD1 back side alone, or a phot
 
 **Raises:**
 
-- `ValueError`: the input cannot be read, or `input_type` is `"text"`.
+- `ValueError`: the input cannot be read, `input_type` is `"text"`, or `reading.image_size` does not match the image.
 
 **Example:**
 
@@ -420,8 +422,8 @@ print(result["is_valid"])  # True
 await get_details_async(input_data, input_type="imagepath", ignore_parse=False, include_checkdigit=True, *, strict=False)
 await get_details_batch_async(inputs, input_type="imagepath", ignore_parse=False, include_checkdigit=True, workers=None, *, strict=False)
 await read_async(input_data, input_type="imagepath", *, strict=False)
-await get_mrz_image_async(input_data, input_type="imagepath", *, strict=False)
-await get_face_image_async(input_data, input_type="imagepath", *, strict=False)
+await get_mrz_image_async(input_data, input_type="imagepath", *, strict=False, reading=None)
+await get_face_image_async(input_data, input_type="imagepath", *, strict=False, reading=None)
 ```
 
 Async variants of [`get_details`](#get_details), [`get_details_batch`](#get_details_batch), [`read`](#read),

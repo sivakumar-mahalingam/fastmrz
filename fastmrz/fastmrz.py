@@ -8,7 +8,7 @@ import os
 import threading
 import warnings
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Literal, Optional, Tuple, Union, overload
 
 import cv2
@@ -91,11 +91,16 @@ class MRZReading:
     line_confidences: Tuple[float, ...]
     image_size: Tuple[int, int]
     page: Optional[int] = None
+    _crop_quads: Optional[Tuple[Quad, ...]] = field(default=None, repr=False, compare=False)
 
     @property
     def text(self) -> str:
         """The MRZ lines joined by newlines."""
         return "\n".join(self.lines)
+
+    def details(self, include_checkdigit: bool = True) -> MRZDetails:
+        """Parse :attr:`lines` into structured fields, as :meth:`FastMRZ.get_details` returns them."""
+        return parser.parse(self.lines, include_checkdigit=include_checkdigit)
 
     def to_dict(self) -> Dict[str, Any]:
         """Return the reading as JSON-serialisable built-in types.
@@ -232,13 +237,7 @@ class FastMRZ:
         raise ValueError("Unsupported input_type: %s" % input_type)
 
     @staticmethod
-    def _pdf_pages(input_data, dpi=_PDF_DPI, max_pages=10, grayscale=True):
-        """Render PDF pages (path or bytes) to grey (or BGR) images with pypdfium2.
-
-        PDFium is not thread-safe, so every PDFium call runs under ``_PDFIUM_LOCK``. The lock is
-        released before each page is yielded: only rendering is serialised, detection and
-        recognition of the pages stay parallel in ``get_details_batch``.
-        """
+    def _open_pdf(input_data):
         try:
             import pypdfium2 as pdfium  # type: ignore[import-untyped]
         except ImportError:
@@ -247,30 +246,72 @@ class FastMRZ:
             input_data = os.fspath(input_data)
         with _PDFIUM_LOCK:
             try:
-                doc = pdfium.PdfDocument(bytes(input_data) if isinstance(input_data, bytearray) else input_data)
+                return pdfium.PdfDocument(bytes(input_data) if isinstance(input_data, bytearray) else input_data)
             except Exception:
                 raise ValueError("Input is not a valid PDF.")
+
+    @staticmethod
+    def _render_pdf_page(doc, page_index, dpi=_PDF_DPI, grayscale=True):
+        with _PDFIUM_LOCK:
+            page = doc[page_index]
+            try:
+                bitmap = page.render(scale=dpi / 72, grayscale=grayscale)
+                try:
+                    arr = bitmap.to_numpy()
+                    if grayscale:
+                        return (arr[:, :, 0] if arr.ndim == 3 else arr).copy()
+                    return arr[:, :, :3].copy()    # pypdfium2 renders BGR(A), as OpenCV uses
+                finally:
+                    bitmap.close()
+            finally:
+                page.close()
+
+    @classmethod
+    def _pdf_pages(cls, input_data, dpi=_PDF_DPI, max_pages=10, grayscale=True):
+        """Render PDF pages (path or bytes) to grey (or BGR) images with pypdfium2.
+
+        PDFium is not thread-safe, so every PDFium call runs under ``_PDFIUM_LOCK``. The lock is
+        released before each page is yielded: only rendering is serialised, detection and
+        recognition of the pages stay parallel in ``get_details_batch``.
+        """
+        doc = cls._open_pdf(input_data)
+        with _PDFIUM_LOCK:
             n_pages = min(len(doc), max_pages)
         try:
             for i in range(n_pages):
-                with _PDFIUM_LOCK:
-                    page = doc[i]
-                    try:
-                        bitmap = page.render(scale=dpi / 72, grayscale=grayscale)
-                        try:
-                            arr = bitmap.to_numpy()
-                            if grayscale:
-                                gray = (arr[:, :, 0] if arr.ndim == 3 else arr).copy()
-                            else:
-                                gray = arr[:, :, :3].copy()    # pypdfium2 renders BGR(A), as OpenCV uses
-                        finally:
-                            bitmap.close()
-                    finally:
-                        page.close()
-                yield gray
+                yield cls._render_pdf_page(doc, i, dpi=dpi, grayscale=grayscale)
         finally:
             with _PDFIUM_LOCK:
                 doc.close()
+
+    @classmethod
+    def _load_pdf_page(cls, input_data, page_index, dpi=_PDF_DPI, grayscale=True):
+        doc = cls._open_pdf(input_data)
+        try:
+            with _PDFIUM_LOCK:
+                total = len(doc)
+            if page_index < 0 or page_index >= total:
+                raise ValueError(f"reading.page {page_index} is out of range for PDF with {total} page(s).")
+            return cls._render_pdf_page(doc, page_index, dpi=dpi, grayscale=grayscale)
+        finally:
+            with _PDFIUM_LOCK:
+                doc.close()
+
+    def _load_for_reading(self, input_data, input_type, caller, reading: MRZReading, *, grayscale: bool) -> np.ndarray:
+        """Load the image/page referenced by ``reading`` without running MRZ search."""
+        if input_type == "text":
+            raise ValueError("%s() needs an image: input_type='text' has no image to locate the MRZ in." % caller)
+        if input_type == "pdf":
+            if reading.page is None:
+                raise ValueError(f"{caller}() requires reading.page to be set when input_type='pdf'.")
+            image = self._load_pdf_page(input_data, reading.page, grayscale=grayscale)
+        else:
+            loaded = self._load(input_data, input_type)
+            image = self._to_gray(loaded) if grayscale else self._to_bgr(loaded)
+        h, w = image.shape[:2]
+        if (int(w), int(h)) != tuple(reading.image_size):
+            raise ValueError(f"reading.image_size {reading.image_size} does not match image size {(int(w), int(h))}.")
+        return image
 
     # ---------------------------------------------------------------- reading
     def _evaluate(self, gray, candidates, strict=False):
@@ -400,10 +441,12 @@ class FastMRZ:
         reading, gray, page = self._find(input_data, input_type, "read", strict=strict)
         if reading is None:
             return None
-        quads, text_quads, pitches = [], [], []
+        quads, crop_quads, text_quads, pitches = [], [], [], []
         for q, line in zip(reading.quads, reading.lines):
             tight, pitch = measure_line(gray, np.float32(q), len(line), flip=reading.flip)
-            quads.append(_as_quad(self._text_quad(reading, q)))
+            text_q = self._text_quad(reading, q)
+            crop_quads.append(tuple((float(x), float(y)) for x, y in text_q.tolist()))
+            quads.append(_as_quad(text_q))
             text_quads.append(None if tight is None else _as_quad(tight))
             if pitch is not None:
                 pitches.append(pitch)
@@ -418,6 +461,7 @@ class FastMRZ:
             line_confidences=tuple(reading.line_confidences),
             image_size=(int(w), int(h)),
             page=page,
+            _crop_quads=tuple(crop_quads),
         )
 
     @overload
@@ -527,7 +571,7 @@ class FastMRZ:
             return list(pool.map(one, inputs))
 
     def get_mrz_image(self, input_data: InputData, input_type: InputType = "imagepath", *,
-                      strict: bool = False) -> Optional[np.ndarray]:
+                      strict: bool = False, reading: Optional[MRZReading] = None) -> Optional[np.ndarray]:
         """Return the MRZ as the recogniser saw it.
 
         Args:
@@ -535,6 +579,9 @@ class FastMRZ:
                 supported).
             strict: As for :meth:`get_details`. It can change which MRZ is
                 found, because readings are compared on their check digits.
+                Ignored when ``reading`` is provided.
+            reading: An earlier :class:`MRZReading` from :meth:`read`. When given,
+                the MRZ search is skipped and its quads and PDF page are reused.
 
         Returns:
             A greyscale ``uint8`` array: the rectified MRZ lines stacked top to
@@ -542,12 +589,19 @@ class FastMRZ:
             TD1). ``None`` when no MRZ is found.
 
         Raises:
-            ValueError: The input cannot be read, or ``input_type`` is ``"text"``.
+            ValueError: The input cannot be read, ``input_type`` is ``"text"``,
+                or ``reading.image_size`` does not match the image.
         """
-        reading, gray, _ = self._find(input_data, input_type, "get_mrz_image", strict=strict)
-        if reading is None:
+        if reading is not None:
+            gray = self._load_for_reading(input_data, input_type, "get_mrz_image", reading, grayscale=True)
+            quads = reading._crop_quads if reading._crop_quads is not None else reading.quads
+            if not quads:
+                return None
+            return np.vstack([warp_line(gray, q, LINE_W, LINE_H) for q in quads])
+        found, gray, _ = self._find(input_data, input_type, "get_mrz_image", strict=strict)
+        if found is None:
             return None
-        return np.vstack([warp_line(gray, q, LINE_W, LINE_H, flip=reading.flip) for q in reading.quads])
+        return np.vstack([warp_line(gray, q, LINE_W, LINE_H, flip=found.flip) for q in found.quads])
 
     @staticmethod
     def _text_quad(reading, quad):
@@ -565,7 +619,7 @@ class FastMRZ:
         return self._face_detector
 
     def get_face_image(self, input_data: InputData, input_type: InputType = "imagepath", *,
-                       strict: bool = False) -> Optional[np.ndarray]:
+                       strict: bool = False, reading: Optional[MRZReading] = None) -> Optional[np.ndarray]:
         """Return the holder's portrait from the document.
 
         The MRZ is read first: it gives the document's orientation and scale. The image is
@@ -579,6 +633,9 @@ class FastMRZ:
             input_data, input_type: As for :meth:`get_details` (``"text"`` is not supported).
                 PDF pages are rendered in colour at 200 dpi.
             strict: As for :meth:`get_details`. It can change which MRZ is found.
+                Ignored when ``reading`` is provided.
+            reading: An earlier :class:`MRZReading` from :meth:`read`. When given,
+                the MRZ search is skipped and its quads, type and PDF page are reused.
 
         Returns:
             The portrait as a BGR ``uint8`` array, upright (also for rotated or upside-down
@@ -586,24 +643,32 @@ class FastMRZ:
             no MRZ or no face is found.
 
         Raises:
-            ValueError: The input cannot be read, or ``input_type`` is ``"text"``.
+            ValueError: The input cannot be read, ``input_type`` is ``"text"``,
+                or ``reading.image_size`` does not match the image.
         """
+        if reading is not None:
+            image = self._load_for_reading(input_data, input_type, "get_face_image", reading, grayscale=False)
+            raw_quads = reading._crop_quads if reading._crop_quads is not None else reading.quads
+            if not raw_quads:
+                return None
+            quads = [np.float32(q) for q in raw_quads]
+            return find_portrait(image, quads, reading.mrz_type, self.face_detector)
         if input_type == "text":
             raise ValueError("get_face_image() needs an image: input_type='text' has no image to locate the MRZ in.")
-        reading = image = None
+        found = image = None
         if input_type == "pdf":
             for page in self._pdf_pages(input_data, grayscale=False):
-                reading = self._read(self._to_gray(page), strict=strict)
-                if reading is not None:
+                found = self._read(self._to_gray(page), strict=strict)
+                if found is not None:
                     image = page
                     break
         else:
             image = self._to_bgr(self._load(input_data, input_type))
-            reading = self._read(self._to_gray(image), strict=strict)
-        if reading is None:
+            found = self._read(self._to_gray(image), strict=strict)
+        if found is None:
             return None
-        quads = [self._text_quad(reading, q) for q in reading.quads]
-        return find_portrait(image, quads, reading.mrz_type, self.face_detector)
+        quads = [self._text_quad(found, q) for q in found.quads]
+        return find_portrait(image, quads, found.mrz_type, self.face_detector)
 
     @staticmethod
     def _to_bgr(image):
@@ -669,14 +734,14 @@ class FastMRZ:
                                 workers, strict=strict)
 
     async def get_mrz_image_async(self, input_data: InputData, input_type: InputType = "imagepath", *,
-                                  strict: bool = False) -> Optional[np.ndarray]:
+                                  strict: bool = False, reading: Optional[MRZReading] = None) -> Optional[np.ndarray]:
         """Async variant of :meth:`get_mrz_image`: same arguments, result and exceptions."""
-        return await _in_thread(self.get_mrz_image, input_data, input_type, strict=strict)
+        return await _in_thread(self.get_mrz_image, input_data, input_type, strict=strict, reading=reading)
 
     async def get_face_image_async(self, input_data: InputData, input_type: InputType = "imagepath", *,
-                                   strict: bool = False) -> Optional[np.ndarray]:
+                                   strict: bool = False, reading: Optional[MRZReading] = None) -> Optional[np.ndarray]:
         """Async variant of :meth:`get_face_image`: same arguments, result and exceptions."""
-        return await _in_thread(self.get_face_image, input_data, input_type, strict=strict)
+        return await _in_thread(self.get_face_image, input_data, input_type, strict=strict, reading=reading)
 
     def validate_mrz(self, mrz_text: str) -> Dict[str, Union[bool, str]]:
         """Check the format and every check digit of an MRZ string.

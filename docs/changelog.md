@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `MRZReading.details(include_checkdigit=True)` and keyword-only `reading: Optional[MRZReading] = None` on
+  `get_mrz_image`, `get_face_image`, `get_mrz_image_async`, and `get_face_image_async` so a single `read()` covers the
+  parsed fields and both crops without running the MRZ search again (#86).
 - A `fastmrz` command, also run as `python -m fastmrz`: reads images and PDFs (several in parallel, or one from
   standard input) and prints the fields as JSON or the MRZ text, saves the portrait and the MRZ strip, validates and
   builds MRZs. The exit code says whether every document was read with `status: SUCCESS`. See

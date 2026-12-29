@@ -185,6 +185,17 @@ Both return `None` when nothing is found. `get_face_image` finds the portrait wh
 the MRZ; on TD1 cards the portrait is on the other side, so it is found only when both sides are in one image. See
 [`get_face_image`](api-reference.md#get_face_image).
 
+When you need the parsed fields and the crops from the same document, call `read()` once and pass `reading` to the
+image helpers so the MRZ search does not run again:
+
+```python
+reading = fast_mrz.read("data/td3.jpg")
+if reading is not None:
+    details = reading.details()
+    strip = fast_mrz.get_mrz_image("data/td3.jpg", reading=reading)
+    face = fast_mrz.get_face_image("data/td3.jpg", reading=reading)
+```
+
 ---
 
 ## Validate MRZ text
