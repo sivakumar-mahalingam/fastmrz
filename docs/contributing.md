@@ -79,7 +79,8 @@ We welcome pull requests! Here's the process:
    git push origin feature/your-feature-name
    ```
 7. **Open a Pull Request** against the `main` branch. The **Tests** workflow runs the test suite on Python 3.8-3.13
-   (Linux, plus Windows and macOS) and builds the documentation; it must pass before merging.
+   (Linux, plus Windows) and builds the documentation; it must pass before merging. macOS is tested weekly by the
+   **Tests (macOS)** workflow, which maintainers can also start from the Actions tab.
 
 ---
 
