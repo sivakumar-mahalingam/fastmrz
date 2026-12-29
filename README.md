@@ -15,7 +15,7 @@
 [![Documentation](https://img.shields.io/readthedocs/fastmrz?logo=readthedocs&logoColor=959DA5)](https://fastmrz.readthedocs.io/en/latest/)
 
 <a href="https://github.com/sivakumar-mahalingam/fastmrz/" target="_blank">
-    <img src="https://raw.githubusercontent.com/sivakumar-mahalingam/fastmrz/main/docs/assets/FastMRZ.png" alt="FastMRZ Python passport MRZ reader" />
+    <img src="https://raw.githubusercontent.com/sivakumar-mahalingam/fastmrz/1c71e741c59bb6e676e6a64078f992abd3c51615/docs/assets/FastMRZ.png" alt="FastMRZ Python passport MRZ reader" />
 </a>
 
 **An open-source Python MRZ scanner and OCR reader for passports, identity cards and visas.**
@@ -92,7 +92,7 @@ data anywhere.
 FastMRZ finds the MRZ on the document, reads its lines with the built-in recogniser, checks every check digit,
 and splits the text into fields:
 
-![FastMRZ reading a passport MRZ and splitting it into fields](https://raw.githubusercontent.com/sivakumar-mahalingam/fastmrz/main/docs/assets/mrz.gif)
+![FastMRZ reading a passport MRZ and splitting it into fields](https://raw.githubusercontent.com/sivakumar-mahalingam/fastmrz/1c71e741c59bb6e676e6a64078f992abd3c51615/docs/assets/mrz.gif)
 
 See [how it works](https://fastmrz.readthedocs.io/en/latest/how-it-works/) for the full pipeline.
 
