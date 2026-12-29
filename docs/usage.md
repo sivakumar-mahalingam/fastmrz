@@ -226,6 +226,7 @@ Use it to make test data. See [`generate_mrz`](api-reference.md#generate_mrz).
 
 ## Next Steps
 
+- [Command line](cli.md): the same tasks from the shell
 - [API reference](api-reference.md): every method, argument and output key
 - [How it works](how-it-works.md): the processing pipeline
 - [Limitations](limitations.md): what FastMRZ does not do

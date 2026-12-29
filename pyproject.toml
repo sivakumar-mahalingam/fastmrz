@@ -81,4 +81,4 @@ include = [
 ]
 
 [project.scripts]
-test = "unittest:main"
+fastmrz = "fastmrz.cli:main"

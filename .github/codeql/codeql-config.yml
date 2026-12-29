@@ -1,0 +1,9 @@
+name: "FastMRZ CodeQL config"
+
+query-filters:
+  # "Clear-text logging of sensitive information" flags every print of MRZ fields (names, birth
+  # date, document number). Returning and printing those fields is what FastMRZ is for: the
+  # `fastmrz` command prints them to standard output for the user who ran it, and the library
+  # itself never logs. So the query can only report false positives here (#82, PR #83).
+  - exclude:
+      id: py/clear-text-logging-sensitive-data

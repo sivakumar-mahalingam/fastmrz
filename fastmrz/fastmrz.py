@@ -206,6 +206,8 @@ class FastMRZ:
 
     @staticmethod
     def _decode_bytes(data):
+        if not data:    # cv2.imdecode raises cv2.error on an empty buffer
+            raise ValueError("Input is not a valid image.")
         image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
         if image is None:
             raise ValueError("Input is not a valid image.")

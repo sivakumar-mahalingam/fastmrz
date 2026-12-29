@@ -43,7 +43,7 @@ This document explains the internal architecture and processing pipeline of Fast
 | Repair | Line length is fitted to the format, positional character sets are enforced, and failing check digits may trigger a few substitutions among the recogniser's own second choices. |
 | Select | Candidates are scored by check digits, date validity, known ICAO country codes, confidence and number of repairs. |
 
-![MRZ detection](https://raw.githubusercontent.com/sivakumar-mahalingam/fastmrz/main/docs/mrz.gif)
+![MRZ detection](assets/mrz.gif)
 
 The code lives in six modules:
 

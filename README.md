@@ -15,7 +15,7 @@
 [![Documentation](https://img.shields.io/readthedocs/fastmrz?logo=readthedocs&logoColor=959DA5)](https://fastmrz.readthedocs.io/en/latest/)
 
 <a href="https://github.com/sivakumar-mahalingam/fastmrz/" target="_blank">
-    <img src="https://raw.githubusercontent.com/sivakumar-mahalingam/fastmrz/main/docs/FastMRZ.png" alt="FastMRZ Python passport MRZ reader" />
+    <img src="https://raw.githubusercontent.com/sivakumar-mahalingam/fastmrz/main/docs/assets/FastMRZ.png" alt="FastMRZ Python passport MRZ reader" />
 </a>
 
 **An open-source Python MRZ scanner and OCR reader for passports, identity cards and visas.**
@@ -27,6 +27,7 @@ Tesseract, PaddleOCR, PyTorch or a GPU.
 
 [Quick start](#quick-start) •
 [Features](#features) •
+[How it works](#how-it-works) •
 [Installation](#installation) •
 [Usage](#usage) •
 [Documentation](https://fastmrz.readthedocs.io/en/latest/) •
@@ -81,9 +82,19 @@ All keys are described in the [output format](https://fastmrz.readthedocs.io/en/
   (`get_face_image`).
 - **Built for services:** batch processing, async methods for FastAPI and aiohttp, thread-safe, fully typed.
 - **Test data:** `generate_mrz` builds a valid MRZ from fields.
+- **Command line:** `fastmrz passport.jpg` prints the fields as JSON, no Python code needed.
 
 FastMRZ is the MRZ layer for KYC, AML, customer onboarding and border control systems. It runs locally and sends no
 data anywhere.
+
+## How it works
+
+FastMRZ finds the MRZ on the document, reads its lines with the built-in recogniser, checks every check digit,
+and splits the text into fields:
+
+![FastMRZ reading a passport MRZ and splitting it into fields](https://raw.githubusercontent.com/sivakumar-mahalingam/fastmrz/main/docs/assets/mrz.gif)
+
+See [how it works](https://fastmrz.readthedocs.io/en/latest/how-it-works/) for the full pipeline.
 
 ## Installation
 
@@ -118,11 +129,22 @@ fast_mrz.validate_mrz(text)                         # {"is_valid": True, ...}
 Check `details["status"]` before using the fields: it is `SUCCESS` only when the format and every check digit are
 valid. The [usage guide](https://fastmrz.readthedocs.io/en/latest/usage/) covers each task with examples.
 
+From the shell:
+
+```bash
+fastmrz passport.jpg                         # fields as JSON; exit code 0 when status is SUCCESS
+fastmrz scans/*.pdf --text                   # MRZ text of many files
+fastmrz validate "P<UTO..." "L898902C3..."   # check an MRZ string
+```
+
+See the [command line guide](https://fastmrz.readthedocs.io/en/latest/cli/) for every option.
+
 ## Documentation
 
 The full documentation is at [fastmrz.readthedocs.io](https://fastmrz.readthedocs.io/en/latest/):
 
 - [Usage guide](https://fastmrz.readthedocs.io/en/latest/usage/): common tasks, one example each
+- [Command line](https://fastmrz.readthedocs.io/en/latest/cli/): the `fastmrz` command
 - [API reference](https://fastmrz.readthedocs.io/en/latest/api-reference/): every method, argument and output key
 - [Supported documents](https://fastmrz.readthedocs.io/en/latest/supported-documents/): MRZ formats and fields
 - [How it works](https://fastmrz.readthedocs.io/en/latest/how-it-works/): the processing pipeline

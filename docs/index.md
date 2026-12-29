@@ -1,6 +1,6 @@
 # FastMRZ
 
-![FastMRZ](https://raw.githubusercontent.com/sivakumar-mahalingam/fastmrz/main/docs/FastMRZ.png)
+![FastMRZ](assets/FastMRZ.png)
 
 **FastMRZ** is an open-source Python package that automates the extraction and validation of Machine Readable Zone (MRZ) data from travel documents and identification cards. Built with classical computer vision and a compact built-in ONNX recogniser, FastMRZ delivers accurate MRZ extraction from document images with minimal setup.
 
@@ -103,6 +103,7 @@ FastMRZ is pure Python and needs Python 3.8 or newer. The only dependencies are 
 |---------|-------------|
 | [Getting Started](getting-started.md) | Installation, prerequisites, and setup |
 | [Usage Guide](usage.md) | Common tasks, one example each |
+| [Command Line](cli.md) | The `fastmrz` command |
 | [How It Works](how-it-works.md) | Architecture, processing pipeline, and internals |
 | [Supported Documents](supported-documents.md) | Document types and MRZ formats |
 | [Input Formats](input-formats.md) | Supported input types and usage |
