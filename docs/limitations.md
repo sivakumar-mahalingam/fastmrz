@@ -127,6 +127,13 @@ These limitations of earlier versions no longer apply:
 
 - [ ] Image enhancement model parameter
 - [ ] Text image enhancement model
+- [ ] Russian internal passport (2 x 44, `PNRUS`), see [#94](https://github.com/sivakumar-mahalingam/fastmrz/issues/94)
+- [ ] French driving licence (1 x 30, starts like `D1FRA`)
+- [ ] Chinese permit for travel to Hong Kong and Macau (1 x 30)
+- [ ] Swiss driving licence (9 + 30 + 30, `FACHE` / `FALIE`)
+- [ ] Dutch driving licence (1 line, starts with `D1NLD`)
+- [ ] Chinese permit for travel to Taiwan
+- [ ] Chinese mainland travel permits for Hong Kong, Macau and Taiwan residents
 
 ---
 
