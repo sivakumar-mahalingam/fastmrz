@@ -30,6 +30,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Empty input (`b""` as `bytes` or `base64`, or an empty image file) raised `cv2.error` instead of
   `ValueError("Input is not a valid image.")`, and stopped `get_details_batch` (#82)
+- The logo on the PyPI page of 3.2.0, which loads it from `docs/FastMRZ.png`. The README now loads its images from a
+  fixed commit, so moving them no longer breaks the page of a published release (#92)
 
 ### Planned
 
