@@ -231,6 +231,8 @@ A `MRZReading`, or `None` when no MRZ is found:
 | `lines` | `Tuple[str, ...]` | The MRZ lines, top line first (`text` joins them with `"\n"`) |
 | `quads` | `Tuple[Quad, ...]` | One quad per line, top line first, corners `(TL, TR, BR, BL)` as `(x, y)` floats. Padded detector boxes, see below |
 | `text_quads` | `Tuple[Optional[Quad], ...]` | One entry per line: the quad around the printed characters only, or `None` when that line could not be measured |
+| `rotation_deg` | `float` | Angle of the MRZ text in the image, in degrees, in `(-180, 180]`: `0` is upright, `90` means the text runs top to bottom, `180` is upside-down |
+| `bbox` | `Tuple[int, int, int, int]` | `(x, y, width, height)` in whole pixels: the axis-aligned box around all `quads`, clipped to the image |
 | `char_pitch_px` | `Optional[float]` | Estimated distance between consecutive characters in pixels, averaged over the measured lines; `None` when no line could be measured |
 | `confidence` | `float` | Recogniser confidence, 0 to 1 (mean of `line_confidences`) |
 | `line_confidences` | `Tuple[float, ...]` | Mean character confidence of each line |
@@ -244,7 +246,8 @@ at 200 dpi: use `page` and `image_size` to map back to the PDF (`x_pt = x * page
 
 **Orientation.** Corners and line order follow the text, not the image. For an upside-down document the first quad
 is the lowest line in the image and its `TL` corner is at the bottom right. A plain perspective warp of a quad to an
-upright rectangle gives readable text whatever the rotation of the document.
+upright rectangle gives readable text whatever the rotation of the document. To make the image itself upright, turn it
+counter-clockwise by `rotation_deg`.
 
 **Padding.** `quads` are the detector boxes. They are wider and taller than the text on purpose: about 0.9 x the
 line height of margin left and right, about 1.55 x the glyph height, and every line shares the same horizontal

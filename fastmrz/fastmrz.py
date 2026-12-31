@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import functools
+import math
 import os
 import threading
 import warnings
@@ -80,6 +81,8 @@ class MRZReading:
         line_confidences: Mean character confidence of each line.
         image_size: ``(width, height)`` of the image the coordinates refer to.
         page: Zero-based page index for PDF input, ``None`` otherwise.
+
+    ``rotation_deg`` and ``bbox`` are computed from ``quads``.
     """
 
     mrz_type: str
@@ -97,6 +100,33 @@ class MRZReading:
         """The MRZ lines joined by newlines."""
         return "\n".join(self.lines)
 
+    @property
+    def rotation_deg(self) -> float:
+        """Angle of the MRZ text in the image, in degrees, in ``(-180, 180]``.
+
+        ``0`` is upright, ``90`` means the text runs from top to bottom (turn the
+        image 90 degrees counter-clockwise to make it upright) and ``180`` is
+        upside-down.
+        """
+        dx = sum(tr[0] - tl[0] + br[0] - bl[0] for tl, tr, br, bl in self.quads)
+        dy = sum(tr[1] - tl[1] + br[1] - bl[1] for tl, tr, br, bl in self.quads)
+        angle = round(math.degrees(math.atan2(dy, dx)), 2)
+        return 180.0 if angle == -180.0 else angle + 0.0    # + 0.0 turns -0.0 into 0.0
+
+    @property
+    def bbox(self) -> Tuple[int, int, int, int]:
+        """``(x, y, width, height)``: the axis-aligned box around ``quads``.
+
+        In whole pixels, rounded outwards and clipped to the image, so
+        ``image[y:y + height, x:x + width]`` crops the MRZ.
+        """
+        w, h = self.image_size
+        xs = [x for quad in self.quads for x, _ in quad]
+        ys = [y for quad in self.quads for _, y in quad]
+        x0, x1 = (min(max(v, 0), w) for v in (math.floor(min(xs)), math.ceil(max(xs))))
+        y0, y1 = (min(max(v, 0), h) for v in (math.floor(min(ys)), math.ceil(max(ys))))
+        return x0, y0, x1 - x0, y1 - y0
+
     def to_dict(self) -> Dict[str, Any]:
         """Return the reading as JSON-serialisable built-in types.
 
@@ -110,6 +140,8 @@ class MRZReading:
             "lines": list(self.lines),
             "quads": quads(self.quads),
             "text_quads": quads(self.text_quads),
+            "rotation_deg": self.rotation_deg,
+            "bbox": list(self.bbox),
             "char_pitch_px": self.char_pitch_px,
             "confidence": self.confidence,
             "line_confidences": list(self.line_confidences),
