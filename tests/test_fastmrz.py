@@ -19,7 +19,7 @@ import numpy as np
 import pypdfium2 as pdfium
 
 import fastmrz.fastmrz as fastmrz_module
-from fastmrz import FastMRZ, MRZReading, __version__, generate_mrz
+from fastmrz import FastMRZ, MRZDetails, MRZReading, __version__, generate_mrz
 from fastmrz import cli
 from fastmrz import parser
 from fastmrz import detector
@@ -607,6 +607,18 @@ def _hesitate(probs, ln, i, read, alt, p_read=0.6, p_alt=0.4):
     probs[ln][i] = [0.0] * len(parser.CHARSET)
     probs[ln][i][parser.CHARSET.index(read)] = p_read
     probs[ln][i][parser.CHARSET.index(alt)] = p_alt
+
+
+class TestMRZDetails(unittest.TestCase):
+    """``MRZDetails`` lists exactly the keys that ``get_details`` returns."""
+
+    def test_keys(self):
+        returned = {"status_message"}   # only on failure
+        for text in (TD1, TD2, TD3, MRVA, MRVB, FRA_ID):
+            returned.update(parser.parse(text.split("\n")))
+        self.assertEqual(returned, set(MRZDetails.__annotations__))
+        self.assertLessEqual(set(parser.parse([])), set(MRZDetails.__annotations__))
+        self.assertFalse(MRZDetails.__total__)
 
 
 class _MisreadRecognizer:

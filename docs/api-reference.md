@@ -13,7 +13,7 @@ from fastmrz import FastMRZ, InputData, InputType, MRZDetails, MRZReading, gener
 | `FastMRZ` | The main class |
 | `InputType` | `Literal["imagepath", "numpy", "base64", "bytes", "pdf", "text"]` |
 | `InputData` | `Union[str, os.PathLike[str], bytes, bytearray, numpy.ndarray]` |
-| `MRZDetails` | `Dict[str, str]`, the parsed result |
+| `MRZDetails` | `TypedDict` with every key of the parsed result, see [Output Format](#output-format). At runtime it is a plain `dict` |
 | `MRZReading` | Frozen dataclass returned by `read`: the MRZ lines with their position in the image |
 | `generate_mrz` | Function that builds MRZ lines from structured data, see [`generate_mrz`](#generate_mrz) |
 
@@ -568,7 +568,9 @@ assert generate_mrz(details["mrz_type"], **fields) == text
 
 ## Output Format
 
-All values are strings. Check-digit keys are left out with `include_checkdigit=False`.
+All values are strings. The result is a plain `dict` typed as `MRZDetails`, so editors suggest the keys and type
+checkers report an unknown one. All keys are optional in the type, because they depend on the format and the status.
+Check-digit keys are left out with `include_checkdigit=False`.
 
 Each check digit also has a `*_check` key with `"PASS"` or `"FAIL"`. These keys come after the other keys and are
 always included (also with `include_checkdigit=False` and for `input_type="text"`), so every failing check can be seen,

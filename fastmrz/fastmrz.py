@@ -9,7 +9,7 @@ import threading
 import warnings
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from typing import Any, Dict, Iterable, List, Literal, Optional, Tuple, Union, overload
+from typing import Any, Dict, Iterable, List, Literal, Optional, Tuple, TypedDict, Union, overload
 
 import cv2
 import numpy as np
@@ -25,8 +25,73 @@ __all__ = ["FastMRZ", "InputData", "InputType", "MRZDetails", "MRZReading"]
 InputType = Literal["imagepath", "numpy", "base64", "bytes", "pdf", "text"]
 #: Anything ``get_details`` can read: a path, an image array, base64 text, encoded bytes or MRZ text.
 InputData = Union[str, "os.PathLike[str]", bytes, bytearray, np.ndarray]
-#: Parsed result: every value is a string (dates are ``YYYY-MM-DD``).
-MRZDetails = Dict[str, str]
+
+
+class MRZDetails(TypedDict, total=False):
+    """Parsed result of :meth:`FastMRZ.get_details`, a plain ``dict`` of strings.
+
+    Which keys are present depends on the format and the status. A result without an MRZ
+    has only ``status`` and ``status_message``, and the ``*_checkdigit`` keys are left out
+    with ``include_checkdigit=False``.
+    """
+
+    mrz_type: str
+    """``TD1``, ``TD2``, ``TD3``, ``MRVA``, ``MRVB`` or ``FRA_ID`` (French ID card 1995-2021)."""
+    document_code: str
+    """Document type (``P``, ``I``, ``ID``, ``V``, ...)."""
+    issuer_code: str
+    """Issuing state."""
+    document_number: str
+    """Document number, fillers removed."""
+    document_number_checkdigit: str
+    """Left out with ``include_checkdigit=False``."""
+    surname: str
+    """Surname."""
+    given_name: str
+    """Given names separated by spaces."""
+    nationality_code: str
+    """Nationality. May be empty; always empty for FRA_ID."""
+    birth_date: str
+    """``YYYY-MM-DD``; the raw ``YYMMDD`` if it isn't a calendar date."""
+    birth_date_checkdigit: str
+    """Left out with ``include_checkdigit=False``."""
+    sex: str
+    """``M``, ``F``, ``X`` or ``<``."""
+    expiry_date: str
+    """``YYYY-MM-DD``; the raw ``YYMMDD`` if it isn't a calendar date; empty for FRA_ID."""
+    expiry_date_checkdigit: str
+    """Left out with ``include_checkdigit=False``."""
+    optional_data: str
+    """TD2, TD3, MRVA, MRVB, FRA_ID: personal number or optional data; empty for FRA_ID."""
+    optional_data_checkdigit: str
+    """TD3 only."""
+    optional_data_1: str
+    """TD1 only: optional data of line 1."""
+    optional_data_2: str
+    """TD1 only: optional data of line 2."""
+    issue_date: str
+    """FRA_ID only: year and month of issue (``YYYY-MM``)."""
+    administrative_code: str
+    """FRA_ID only: department and issuing office."""
+    final_checkdigit: str
+    """TD1, TD2, TD3, FRA_ID: composite check digit."""
+    mrz_text: str
+    """The MRZ lines joined by ``\\n``."""
+    status: str
+    """``SUCCESS`` or ``FAILURE``."""
+    status_message: str
+    """On failure: the first problem found."""
+    document_number_check: str
+    """``PASS`` or ``FAIL``."""
+    birth_date_check: str
+    """``PASS`` or ``FAIL``."""
+    expiry_date_check: str
+    """All formats except FRA_ID: ``PASS`` or ``FAIL``."""
+    optional_data_check: str
+    """TD3 only: ``PASS`` or ``FAIL``."""
+    final_check: str
+    """TD1, TD2, TD3, FRA_ID: ``PASS`` or ``FAIL``."""
+
 
 async def _in_thread(func, *args, **kwargs):
     """Run a blocking call in the event loop's default thread pool and await its result."""
@@ -41,7 +106,7 @@ Point = Tuple[float, float]
 #: Four corners: top-left, top-right, bottom-right, bottom-left, in text orientation.
 Quad = Tuple[Point, Point, Point, Point]
 
-_NO_MRZ = {"status": "FAILURE", "status_message": "No MRZ detected"}
+_NO_MRZ: MRZDetails = {"status": "FAILURE", "status_message": "No MRZ detected"}
 _MAX_EDITS = 6
 _PDF_DPI = 200
 _PDFIUM_LOCK = threading.Lock()   # PDFium is not thread-safe
@@ -488,7 +553,7 @@ class FastMRZ:
             return parser.parse(lines, include_checkdigit=include_checkdigit)
         reading = self._find(input_data, input_type, "get_details", strict=strict)[0]
         if reading is None:
-            return "" if ignore_parse else dict(_NO_MRZ)
+            return "" if ignore_parse else _NO_MRZ.copy()
         if ignore_parse:
             return "\n".join(reading.lines)
         return parser.parse(reading.lines, include_checkdigit=include_checkdigit)
