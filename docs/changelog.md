@@ -17,6 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- `MRZDetails` is a `TypedDict` that lists every key `get_details` can return, instead of `Dict[str, str]`. Editors
+  suggest the keys and type checkers report an unknown one. The result is still a plain `dict` (#84)
 - The README shows the MRZ reading animation again, in a short "How it works" section. The documentation images
   moved from `docs/` to `docs/assets/` (#78)
 
