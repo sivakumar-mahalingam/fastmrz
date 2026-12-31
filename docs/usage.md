@@ -161,6 +161,8 @@ reading = fast_mrz.read("data/td3.jpg")   # MRZReading, or None if no MRZ
 reading.mrz_type        # "TD3"
 reading.lines           # ("P<UTOERIKSSON<<...", "L898902C36UTO...")
 reading.quads           # one box per line: (TL, TR, BR, BL) in image pixels
+reading.bbox            # one box around the whole MRZ: (x, y, width, height)
+reading.rotation_deg    # 0 = upright, 90 = text runs top to bottom, 180 = upside-down
 reading.char_pitch_px   # pixels per character; the MRZ prints 2.54 mm per character
 reading.confidence      # 0 to 1
 ```

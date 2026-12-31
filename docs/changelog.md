@@ -14,6 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   standard input) and prints the fields as JSON or the MRZ text, saves the portrait and the MRZ strip, validates and
   builds MRZs. The exit code says whether every document was read with `status: SUCCESS`. See
   [Command Line](cli.md) (#82)
+- `MRZReading.rotation_deg`, the angle of the MRZ text in the image, and `MRZReading.bbox`, one axis-aligned
+  `(x, y, width, height)` box around the MRZ. Both are also in `to_dict()` (#87)
 
 ### Changed
 

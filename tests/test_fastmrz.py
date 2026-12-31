@@ -311,6 +311,47 @@ class TestRead(unittest.TestCase):
         back = [[(y, h - 1 - x) for x, y in q] for q in res.text_quads]
         self.assertQuadsClose(back, upright.text_quads, 3.0)
 
+    def assertBoxAroundQuads(self, res):
+        x, y, w, h = res.bbox
+        self.assertTrue(all(isinstance(v, int) for v in res.bbox))
+        self.assertGreater(min(w, h), 0)
+        self.assertGreaterEqual(min(x, y), 0)
+        self.assertLessEqual(x + w, res.image_size[0])
+        self.assertLessEqual(y + h, res.image_size[1])
+        for px, py in (p for quad in res.quads for p in quad):
+            # a padded quad may reach past the image, where the box is clipped
+            px, py = min(max(px, 0), res.image_size[0]), min(max(py, 0), res.image_size[1])
+            self.assertTrue(x <= px <= x + w and y <= py <= y + h, (px, py, res.bbox))
+
+    def test_rotation_and_bbox(self):
+        image = cv2.imread(str(DATA_DIR / "td3.jpg"))
+        # rotating the image 90 degrees clockwise makes the text run top to bottom: +90
+        for code, expected in [(None, 0), (cv2.ROTATE_90_CLOCKWISE, 90), (cv2.ROTATE_180, 180),
+                               (cv2.ROTATE_90_COUNTERCLOCKWISE, -90)]:
+            with self.subTest(expected=expected):
+                turned = image if code is None else cv2.rotate(image, code)
+                res = fast_mrz.read(turned, input_type="numpy")
+                diff = (res.rotation_deg - expected + 180) % 360 - 180    # 180 and -179.9 are close
+                self.assertLess(abs(diff), 2)
+                self.assertBoxAroundQuads(res)
+                data = json.loads(json.dumps(res.to_dict()))
+                self.assertEqual(data["rotation_deg"], res.rotation_deg)
+                self.assertEqual(data["bbox"], list(res.bbox))
+
+    def test_rotation_and_bbox_edge_cases(self):
+        res = fast_mrz.read(DATA_DIR / "td3.jpg")
+        # exactly upside-down is 180, never -180; a box past the image is clipped
+        quad = ((90.5, 40.0), (-5.0, 40.0), (-5.0, 20.2), (90.5, 20.2))
+        res = dataclasses.replace(res, quads=(quad,), image_size=(80, 60))
+        self.assertEqual(res.rotation_deg, 180.0)
+        self.assertEqual(res.bbox, (0, 20, 80, 20))
+
+    def test_bbox_pdf(self):
+        res = fast_mrz.read(make_pdf(DATA_DIR / "passport_uk.jpg"), input_type="pdf")
+        self.assertIsNotNone(res.page)
+        self.assertLess(abs(res.rotation_deg), 2)
+        self.assertBoxAroundQuads(res)
+
     def test_text_quads_are_tight(self):
         for name in ["td3.jpg", "td1.jpg", "passport_uk.jpg"]:
             with self.subTest(name=name):
